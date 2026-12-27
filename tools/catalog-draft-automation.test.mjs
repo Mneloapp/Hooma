@@ -70,6 +70,7 @@ test("owner opt-in prepares only current Draft audits, including backlog, withou
     await db.exec(fn("20260721000200_catalog_audit_review_controls.sql","apply_catalog_product_audit_item_v2"));
     await db.exec(fn("20260729000300_manager_approved_storefront_gate.sql","apply_catalog_product_audit_item_v1"));
     await db.exec(sql("20261227210000_audit_draft_automation.sql"));
+    await db.exec(sql("20261227211000_bound_draft_backfill.sql"));
     const user = role => db.exec("select set_config('test.uid',id::text,false) from profiles where role='"+role+"'");
     await user("customer");
     await assert.rejects(call("enable"), /administrator/);
@@ -92,5 +93,13 @@ test("owner opt-in prepares only current Draft audits, including backlog, withou
     await db.exec("select fixture('draft','processing')");
     await db.exec("update catalog_product_audit_items set status='ready' where status='processing'");
     assert.equal((await get("select count(*)::int n from catalog_product_audit_items where status='applied' and reviewed_by is null")).n,2);
+    await db.exec("select fixture('draft','ready') from generate_series(1,26)");
+    await call("enable");
+    const first = await call("batch");
+    assert.equal(first.scanned,25);
+    assert.ok(first.next);
+    const second = (await db.query("select manage_catalog_drafts_v1('batch',$1) as result",[first.next])).rows[0].result;
+    assert.equal(second.next,null);
+    assert.equal(first.prepared+second.prepared,27);
   } finally { await db.close(); }
 });
