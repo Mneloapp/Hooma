@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { DraftAutomation } from "@/components/admin/DraftAutomation";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { CatalogProductTable, type CatalogProductListItem } from "@/components/admin/CatalogProductTable";
 import { MoveAllProductsToDraft } from "@/components/admin/MoveAllProductsToDraft";
 import { catalogCategories } from "@/data/catalog";
@@ -134,6 +136,15 @@ export async function AdminProductCatalogPage({
   const currentPage = safeRequestedPage;
   const hasNextPage = productResponse.hasMore;
 
+  const draftIds = productResponse.data.filter(row => row.status === "draft" && row.catalog_audit_applied_at).map(row => row.id);
+  const auditDetails = new Map<string, string[]>();
+  if (profile && draftIds.length) {
+    const admin = createAdminClient() as any;
+    const result = await admin?.from("catalog_product_audit_items")
+      .select("product_id,warnings,review_overrides").in("product_id", draftIds).eq("status", "applied")
+      .eq("review_overrides->>mode", "automatic_draft");
+    for (const item of result?.data ?? []) auditDetails.set(item.product_id, item.warnings ?? []);
+  }
   const databaseProducts: CatalogProductListItem[] = (productResponse.data ?? []).map((row: any) => {
     const categoryRow = Array.isArray(row.categories) ? row.categories[0] : row.categories;
     const rowSlug = categoryRow?.slug || "";
@@ -153,6 +164,7 @@ export async function AdminProductCatalogPage({
       status: row.status,
       auditCompletedAt: row.catalog_audit_completed_at,
       auditAppliedAt: row.catalog_audit_applied_at,
+      automationWarnings: auditDetails.get(row.id),
     };
   });
   const productLoadError = productResponse.error ?? null;
@@ -178,8 +190,9 @@ export async function AdminProductCatalogPage({
     : "პროდუქტების სია ვერ ჩაიტვირთა. სცადე ხელახლა.";
 
   return <div className="space-y-6">
-    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-xs uppercase tracking-[0.28em] text-hooma-muted">{approvedOnly ? "Curated catalog" : "Catalog"}</p><h1 className="mt-3 text-4xl font-medium">{approvedOnly ? "აუდიტ-დამტკიცებული პროდუქტები" : "პროდუქტები"}</h1><p className="mt-2 text-sm text-hooma-muted">{approvedOnly ? "აქ ჩანს მხოლოდ მენეჯერის მიერ შემოწმებული და დამტკიცებული აუდიტის მქონე პროდუქტები." : counts.error ? "კატალოგის სტატუსების შეჯამება დროებით მიუწვდომელია — პროდუქტების სია მაინც მუშაობს." : `${counts.total} პროდუქტი · ${counts.draft} Draft · ${counts.active} Active · ${counts.archived} Archived`}</p></div><div className="flex flex-wrap gap-2">{approvedOnly ? <Link href="/admin/products" className="rounded-full border border-hooma-text/10 bg-white px-5 py-3 text-sm font-medium">ყველა პროდუქტი</Link> : null}<Link href="/admin/products/new" className="rounded-full bg-hooma-text px-5 py-3 text-sm font-medium text-white">ახალი პროდუქტი</Link></div></div>
+    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-xs uppercase tracking-[0.28em] text-hooma-muted">{approvedOnly ? "Curated catalog" : "Catalog"}</p><h1 className="mt-3 text-4xl font-medium">{approvedOnly ? "აუდიტ-დამტკიცებული პროდუქტები" : "პროდუქტები"}</h1><p className="mt-2 text-sm text-hooma-muted">{approvedOnly ? "მომზადებული Draft-ები გამოქვეყნებამდე მომხმარებლებისთვის დამალულია." : counts.error ? "კატალოგის სტატუსების შეჯამება დროებით მიუწვდომელია — პროდუქტების სია მაინც მუშაობს." : `${counts.total} პროდუქტი · ${counts.draft} Draft · ${counts.active} Active · ${counts.archived} Archived`}</p></div><div className="flex flex-wrap gap-2">{approvedOnly ? <Link href="/admin/products" className="rounded-full border border-hooma-text/10 bg-white px-5 py-3 text-sm font-medium">ყველა პროდუქტი</Link> : null}<Link href="/admin/products/new" className="rounded-full bg-hooma-text px-5 py-3 text-sm font-medium text-white">ახალი პროდუქტი</Link></div></div>
     {productLoadError ? <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center"><span>{productErrorMessage}</span><Link href={buildHref(currentPage)} className="shrink-0 rounded-xl border border-amber-300 bg-white px-4 py-2 font-medium">ხელახლა ცდა</Link></div> : null}
+    {approvedOnly && canPublish && <DraftAutomation />}
     {!approvedOnly && canMoveAllToDraft && !counts.error ? <MoveAllProductsToDraft nonDraftCount={Math.max(0, counts.total - counts.draft)} /> : null}
 
     <form className={`grid gap-3 rounded-[1.5rem] bg-white/70 p-4 md:grid-cols-2 ${approvedOnly ? "xl:grid-cols-[minmax(220px,1fr)_190px_230px_150px_auto]" : "xl:grid-cols-[minmax(220px,1fr)_190px_230px_150px_210px_auto]"}`}>
@@ -187,7 +200,7 @@ export async function AdminProductCatalogPage({
       <select name="category" defaultValue={category} className="min-h-11 rounded-xl border border-hooma-text/10 px-4 outline-none focus:border-hooma-accent"><option value="all">ყველა კატეგორია</option>{catalogCategories.map((item) => <option key={item.slug} value={item.slug}>{item.nameKa}</option>)}</select>
       <select name="subcategory" defaultValue={subcategory} className="min-h-11 rounded-xl border border-hooma-text/10 px-4 outline-none focus:border-hooma-accent"><option value="all">ყველა ქვეკატეგორია</option>{visibleSubcategories.map((item) => <optgroup key={item.slug} label={item.nameKa}>{item.subcategories.map((child) => <option key={child.slug} value={child.slug}>{child.nameKa}</option>)}</optgroup>)}</select>
       <select name="status" defaultValue={status} className="min-h-11 rounded-xl border border-hooma-text/10 px-4 outline-none focus:border-hooma-accent"><option value="all">ყველა სტატუსი</option><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option></select>
-      {!approvedOnly ? <select name="audit" defaultValue={audit} className="min-h-11 rounded-xl border border-hooma-text/10 px-4 outline-none focus:border-hooma-accent"><option value="all">ყველა აუდიტი</option><option value="approved">მენეჯერის მიერ დამტკიცებული</option><option value="ready">AI აუდიტი დასრულებული</option><option value="pending">აუდიტ-გაუვლელი</option></select> : null}
+      {!approvedOnly ? <select name="audit" defaultValue={audit} className="min-h-11 rounded-xl border border-hooma-text/10 px-4 outline-none focus:border-hooma-accent"><option value="all">ყველა აუდიტი</option><option value="approved">აუდიტ-დამტკიცებული</option><option value="ready">AI აუდიტი დასრულებული</option><option value="pending">აუდიტ-გაუვლელი</option></select> : null}
       <div className="flex gap-2"><button className="min-h-11 flex-1 rounded-xl bg-hooma-text px-5 text-sm font-medium text-white">გაფილტვრა</button><Link href={approvedOnly ? "/admin/audited-products" : "/admin/products"} className="grid min-h-11 place-items-center rounded-xl border border-hooma-text/10 px-4 text-sm">გასუფთავება</Link></div>
     </form>
 
