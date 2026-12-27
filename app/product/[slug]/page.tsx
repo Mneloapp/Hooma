@@ -145,7 +145,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <p className="mt-3 text-sm leading-7 text-hooma-muted"><LocalizedText ka={<>{product.shortDescriptionKa} პროდუქტი მზადდება მხოლოდ შეკვეთის დადასტურების შემდეგ. {fixedMulticolor ? "მასალა შეგიძლია აირჩიო შესყიდვის ბლოკში, ხოლო ფერთა კომბინაცია ფიქსირებულია და ემთხვევა ფოტოს." : "ფერი და მასალა შეგიძლია აირჩიო შესყიდვის ბლოკში."}</>} en={<>{product.shortDescription} This product is made only after the order is confirmed. {fixedMulticolor ? "Choose the material in the purchase panel; the color combination is fixed and matches the photo." : "Choose the color and material in the purchase panel."}</>} /></p>
             <ul className="mt-5 grid gap-3 text-sm">
               {[
-                ["ზომა: " + defaultVariant.productDimensionsCm, "Dimensions: " + defaultVariant.productDimensionsCm],
+                ["მიახლოებითი ზომა: " + defaultVariant.productDimensionsCm, "Approximate dimensions: " + defaultVariant.productDimensionsCm],
                 ["მასალები: " + product.availableMaterials.join(", "), "Materials: " + product.availableMaterials.join(", ")],
                 [fixedMulticolor ? "ფერთა კომბინაცია: მრავალფერიანი — როგორც ფოტოზე" : "ხელმისაწვდომი ფერები: " + product.availableColors.join(", "), fixedMulticolor ? "Color combination: multicolor — as shown" : "Available colors: " + product.availableColors.join(", ")],
                 ["საბოლოო სპეციფიკაცია დასტურდება სატესტო ბეჭდვის შემდეგ", "Final specifications are confirmed after a test print"],
