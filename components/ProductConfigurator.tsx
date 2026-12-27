@@ -42,7 +42,7 @@ export function ProductConfigurator({ product, compact = false, dailyDeal }: { p
   const specs = useMemo(
     () => [
       ["SKU", variant.sku],
-      [georgian ? "ზომები" : "Dimensions", variant.productDimensionsCm],
+      [georgian ? "მიახლოებითი ზომები" : "Approximate dimensions", variant.productDimensionsCm],
       [georgian ? "მასალა" : "Material", material],
       [georgian ? "ვადა" : "Lead time", georgian ? `${product.leadTimeDays} სამუშაო დღეში მომზადება ან საკურიეროსთვის გადაცემა` : `Prepared or handed to the courier within ${product.leadTimeDays} business days`],
     ],

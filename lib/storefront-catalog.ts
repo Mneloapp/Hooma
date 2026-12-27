@@ -132,10 +132,10 @@ function safeCatalogVideo(value: unknown) {
 }
 
 function dimensionLabel(value: unknown) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return "Standard";
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "TBD";
   const row = value as Record<string, unknown>;
   const parts = [row.x, row.y, row.z].filter((item) => typeof item === "number" || typeof item === "string");
-  return parts.length ? `${parts.join(" × ")} ${typeof row.unit === "string" ? row.unit : "mm"}` : "Standard";
+  return parts.length ? `${parts.join(" × ")} ${typeof row.unit === "string" ? row.unit : "mm"}` : "TBD";
 }
 
 function safeSourceUrl(value: unknown) {
