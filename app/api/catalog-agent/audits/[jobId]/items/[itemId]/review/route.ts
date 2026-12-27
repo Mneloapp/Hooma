@@ -234,10 +234,15 @@ export async function POST(
     || (recorded.status !== "gone" && recorded.product_id !== item.product_id)
     || typeof recorded.idempotent !== "boolean"
   ) return NextResponse.json({ ok: false, message: "Audit result recorder returned an invalid response" }, { status: 500 });
-  const finalStatus = recorded.status;
-  const autoApplied = false;
-  const autoApplyMessage = recorded.status === "ready"
-    ? "Manager review and approval are required before changing the product"
+  // The deferred draft trigger runs after the recorder builds its response.
+  const { data: committed } = ["ready", "applied"].includes(recorded.status)
+    ? await context.admin.from("catalog_product_audit_items")
+      .select("status,review_overrides").eq("id", item.id).eq("job_id", job.id).maybeSingle()
+    : { data: null };
+  const finalStatus = committed?.status === "applied" ? "applied" : recorded.status;
+  const autoApplied = finalStatus === "applied" && committed?.review_overrides?.mode === "automatic_draft";
+  const autoApplyMessage = finalStatus === "ready"
+    ? "Audit saved; draft application not confirmed"
     : null;
 
   return NextResponse.json({

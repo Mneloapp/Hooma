@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requirePermission } from "@/lib/supabase/server";
+import { createClient, requirePermission, requireRole } from "@/lib/supabase/server";
 import { revalidateStorefrontCatalog } from "@/lib/storefront-cache";
 import { deleteCatalogProducts } from "@/app/admin/products/actions";
 import { productColorNames } from "@/data/product-colors";
@@ -10,6 +10,22 @@ import { productColorNames } from "@/data/product-colors";
 export type CatalogAuditActionState = { ok?: boolean; message?: string };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function manageDraftAutomation(
+  operation: "status" | "enable" | "disable" | "batch",
+  cursor: string | null = null,
+) {
+  const failure = { enabled: false, scanned: 0, prepared: 0, next: null, error: "Draft-ის ავტომატიზაცია მიუწვდომელია. სცადე ხელახლა." };
+  if (!["status", "enable", "disable", "batch"].includes(operation)
+    || (cursor !== null && !uuidPattern.test(cursor))
+    || !await requireRole("owner", "admin")) return failure;
+  const client = await createClient() as any;
+  if (!client) return failure;
+  const { data, error } = await client.rpc("manage_catalog_drafts_v1", { operation, after_item: cursor });
+  if (error || typeof data?.enabled !== "boolean") return failure;
+  return { enabled: Boolean(data.enabled), scanned: Number(data.scanned), prepared: Number(data.prepared),
+    next: typeof data.next === "string" ? data.next : null, error: "" };
+}
 const allowedProductColors = new Set<string>(productColorNames);
 const clean = (value: unknown, max = 100) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const normalizedName = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();
