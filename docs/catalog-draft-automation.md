@@ -1,6 +1,7 @@
 # Audit to Draft
 
-Install 20261227210000_audit_draft_automation.sql before enabling the control on
+Install 20261227210000_audit_draft_automation.sql and
+20261227211000_bound_draft_backfill.sql before enabling the control on
 /admin/audited-products?status=draft. It is disabled by default. Enable once and
 keep the tab open for the historical pass. Resume with the batch button after
 interruption. Future ready transitions run in PostgreSQL, without an open tab.

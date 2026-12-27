@@ -32,7 +32,12 @@ export function DraftAutomation() {
       }
       let cursor: string | null = null;
       do {
-        const result = await manageDraftAutomation("batch", cursor);
+        let result = await manageDraftAutomation("batch", cursor);
+        for (let retry = 1; result.error && retry <= 3; retry++) {
+          setMessage(`კავშირი შეფერხდა. ხელახალი ცდა ${retry}/3`);
+          await new Promise(resolve => setTimeout(resolve, retry * 1500));
+          result = await manageDraftAutomation("batch", cursor);
+        }
         if (result.error) { setMessage(result.error); return; }
         if (!result.enabled) { setEnabled(false); return; }
         scanned += result.scanned;

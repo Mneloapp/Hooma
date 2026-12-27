@@ -59,7 +59,8 @@ export async function AdminProductCatalogPage({
     .flatMap((item) => item.subcategories.map((child) => ({ ...child, parentSlug: item.slug })))
     .find((item) => item.slug === params.subcategory && (category === "all" || item.parentSlug === category));
   const subcategory = requestedSubcategory?.slug ?? "all";
-  const status = productStatuses.includes(params.status as typeof productStatuses[number]) ? params.status! : "all";
+  const status = approvedOnly && !params.status ? "draft"
+    : productStatuses.includes(params.status as typeof productStatuses[number]) ? params.status! : "all";
   const audit = approvedOnly
     ? "approved"
     : ["approved", "ready", "pending"].includes(params.audit ?? "") ? params.audit! : "all";
@@ -180,7 +181,7 @@ export async function AdminProductCatalogPage({
     if (params.q) next.set("q", params.q);
     if (category !== "all") next.set("category", category);
     if (subcategory !== "all") next.set("subcategory", subcategory);
-    if (status !== "all") next.set("status", status);
+    if (approvedOnly || status !== "all") next.set("status", status);
     if (!approvedOnly && audit !== "all") next.set("audit", audit);
     next.set("page", String(nextPage));
     return `${approvedOnly ? "/admin/audited-products" : "/admin/products"}?${next.toString()}`;
@@ -195,13 +196,13 @@ export async function AdminProductCatalogPage({
     {approvedOnly && canPublish && <DraftAutomation />}
     {!approvedOnly && canMoveAllToDraft && !counts.error ? <MoveAllProductsToDraft nonDraftCount={Math.max(0, counts.total - counts.draft)} /> : null}
 
-    <form className={`grid gap-3 rounded-[1.5rem] bg-white/70 p-4 md:grid-cols-2 ${approvedOnly ? "xl:grid-cols-[minmax(220px,1fr)_190px_230px_150px_auto]" : "xl:grid-cols-[minmax(220px,1fr)_190px_230px_150px_210px_auto]"}`}>
+    <form className="grid grid-cols-1 gap-3 rounded-[1.5rem] bg-white/70 p-4 sm:grid-cols-2 xl:grid-cols-3 [&>select]:min-w-0 [&>input]:min-w-0">
       <input name="q" defaultValue={params.q} placeholder="პროდუქტის ძიება" className="min-h-11 rounded-xl border border-hooma-text/10 px-4 outline-none focus:border-hooma-accent" />
       <select name="category" defaultValue={category} className="min-h-11 rounded-xl border border-hooma-text/10 px-4 outline-none focus:border-hooma-accent"><option value="all">ყველა კატეგორია</option>{catalogCategories.map((item) => <option key={item.slug} value={item.slug}>{item.nameKa}</option>)}</select>
       <select name="subcategory" defaultValue={subcategory} className="min-h-11 rounded-xl border border-hooma-text/10 px-4 outline-none focus:border-hooma-accent"><option value="all">ყველა ქვეკატეგორია</option>{visibleSubcategories.map((item) => <optgroup key={item.slug} label={item.nameKa}>{item.subcategories.map((child) => <option key={child.slug} value={child.slug}>{child.nameKa}</option>)}</optgroup>)}</select>
       <select name="status" defaultValue={status} className="min-h-11 rounded-xl border border-hooma-text/10 px-4 outline-none focus:border-hooma-accent"><option value="all">ყველა სტატუსი</option><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option></select>
       {!approvedOnly ? <select name="audit" defaultValue={audit} className="min-h-11 rounded-xl border border-hooma-text/10 px-4 outline-none focus:border-hooma-accent"><option value="all">ყველა აუდიტი</option><option value="approved">აუდიტ-დამტკიცებული</option><option value="ready">AI აუდიტი დასრულებული</option><option value="pending">აუდიტ-გაუვლელი</option></select> : null}
-      <div className="flex gap-2"><button className="min-h-11 flex-1 rounded-xl bg-hooma-text px-5 text-sm font-medium text-white">გაფილტვრა</button><Link href={approvedOnly ? "/admin/audited-products" : "/admin/products"} className="grid min-h-11 place-items-center rounded-xl border border-hooma-text/10 px-4 text-sm">გასუფთავება</Link></div>
+      <div className="flex flex-wrap gap-2"><button className="min-h-11 flex-1 rounded-xl bg-hooma-text px-5 text-sm font-medium text-white">გაფილტვრა</button><Link href={approvedOnly ? "/admin/audited-products" : "/admin/products"} className="grid min-h-11 place-items-center rounded-xl border border-hooma-text/10 px-4 text-sm">გასუფთავება</Link></div>
     </form>
 
     {!productLoadError ? <div className="flex flex-col gap-2 text-sm text-hooma-muted sm:flex-row sm:items-center sm:justify-between"><p><strong className="text-hooma-text">{databaseProducts.length}</strong> პროდუქტი ამ გვერდზე{hasNextPage ? " · მეტი შედეგიც არის" : ""}</p><p>გვერდი {currentPage} · გვერდზე მაქსიმუმ {ADMIN_PRODUCTS_PER_PAGE}</p></div> : null}
