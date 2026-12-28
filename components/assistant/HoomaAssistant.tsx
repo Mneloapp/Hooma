@@ -558,7 +558,7 @@ export function HoomaAssistant() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label={georgian ? "Hooma ასისტენტის გახსნა" : "Open Hooma Assistant"}
-          className="fixed right-3 z-30 grid h-11 w-11 lg:right-4 lg:h-14 lg:w-14 place-items-center rounded-full bg-hooma-text text-white shadow-[0_16px_40px_rgba(36,50,74,0.3)] transition hover:-translate-y-1 hover:bg-hooma-accent focus:outline-none focus:ring-4 focus:ring-hooma-secondary/60 sm:right-5"
+          className={`fixed right-3 z-30 grid h-11 w-11 ${pathname.startsWith("/product/") ? "lg:left-4 lg:right-auto" : "lg:right-4"} lg:h-14 lg:w-14 place-items-center rounded-full bg-hooma-text text-white shadow-[0_16px_40px_rgba(36,50,74,0.3)] transition hover:-translate-y-1 hover:bg-hooma-accent focus:outline-none focus:ring-4 focus:ring-hooma-secondary/60 sm:right-5`}
           style={{ bottom: "calc(env(safe-area-inset-bottom) + 1rem)" }}
         >
           <MessageCircle size={24} />
