@@ -97,13 +97,13 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-hooma-text/10 bg-white">
       <div className="bg-white text-hooma-text">
-        <div className="mx-auto flex max-w-[1480px] flex-wrap items-center gap-x-1 gap-y-1 px-3 pb-2 pt-1 sm:gap-x-3 sm:px-6 md:min-h-[68px] md:flex-nowrap md:py-2 lg:gap-x-4 lg:px-8">
+        <div className="mx-auto flex max-w-[1480px] flex-wrap items-center gap-x-1 gap-y-1 px-2 pb-2 pt-1 min-[360px]:px-3 sm:gap-x-3 sm:px-6 md:min-h-[68px] md:flex-nowrap md:py-2 lg:gap-x-4 lg:px-8">
           <button type="button" aria-label={georgian ? "მენიუ და კატეგორიები" : "Menu and categories"}
             aria-expanded={open} onClick={() => setOpen(true)}
             className="-ml-2 grid size-11 shrink-0 place-items-center rounded-lg hover:bg-hooma-panel md:hidden">
             <Menu size={22} />
           </button>
-          <BrandLogo className="w-12 shrink-0 sm:w-[66px]" imageClassName="max-h-10 sm:max-h-14" />
+          <BrandLogo className="w-10 shrink-0 min-[360px]:w-12 sm:w-[66px]" imageClassName="max-h-10 sm:max-h-14" />
           <button type="button" onClick={() => setLocationOpen(true)} className="hidden shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-left text-xs transition hover:bg-hooma-panel xl:flex">
             <MapPin size={18} className="text-hooma-accent" />
             <span><span className="block text-hooma-muted">{georgian ? "მიწოდება" : "Deliver to"}</span><strong className="font-medium">{deliveryCityLabel}</strong></span>
@@ -111,7 +111,7 @@ export function Header() {
           <div className="order-last min-w-0 basis-full md:order-none md:flex-1">
             <Suspense fallback={<div className="h-11 rounded-lg bg-hooma-panel" />}><CatalogSearch /></Suspense>
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <div className="ml-auto flex shrink-0 items-center min-[360px]:gap-1 sm:gap-2">
             <div><LanguageToggle /></div>
             {account.signedIn ? <NotificationBell georgian={georgian} /> : null}
             <Link href={accountHref} aria-label={accountLabel} title={account.signedIn ? account.name : accountLabel} className="flex items-center gap-2 rounded-lg px-2 py-2 transition hover:bg-hooma-panel sm:flex">
@@ -152,11 +152,11 @@ export function Header() {
         <dialog ref={menuRef} onCancel={() => setOpen(false)}
           aria-label={georgian ? "ყველა კატეგორია" : "All categories"}
           className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-transparent">
-          <button type="button" aria-label={georgian ? "მენიუს დახურვა" : "Close categories"} onClick={() => setOpen(false)} tabIndex={-1} className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+          <div aria-hidden="true" onClick={() => setOpen(false)} className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
           <aside className="absolute inset-y-0 left-0 flex w-[min(92vw,400px)] flex-col bg-hooma-background text-hooma-text shadow-2xl">
             <div className="flex items-center justify-between bg-hooma-text px-5 py-4 text-white">
-              <Link href={accountHref} onClick={() => setOpen(false)} className="flex items-center gap-3 font-semibold"><span className="relative grid h-9 w-9 place-items-center rounded-full bg-white/10"><UserRound size={19} />{account.signedIn ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-hooma-secondary px-1 text-[10px] font-bold text-hooma-text">{account.initial}</span> : null}</span><span>{accountLabel}{account.signedIn ? <small className="mt-0.5 block max-w-52 truncate font-normal text-white/55">{account.name}</small> : null}</span></Link>
-              <button type="button" aria-label={georgian ? "მენიუს დახურვა" : "Close categories"} onClick={() => setOpen(false)} className="grid h-10 w-10 place-items-center rounded-full transition hover:bg-white/10"><X size={22} /></button>
+              <Link href={accountHref} onClick={() => setOpen(false)} className="flex min-w-0 items-center gap-3 font-semibold"><span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10"><UserRound size={19} />{account.signedIn ? <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-hooma-secondary px-1 text-[10px] font-bold text-hooma-text">{account.initial}</span> : null}</span><span className="min-w-0 truncate">{accountLabel}{account.signedIn ? <small className="mt-0.5 block max-w-52 truncate font-normal text-white/55">{account.name}</small> : null}</span></Link>
+              <button type="button" aria-label={georgian ? "მენიუს დახურვა" : "Close categories"} onClick={() => setOpen(false)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full transition hover:bg-white/10"><X size={22} /></button>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -209,7 +209,7 @@ export function Header() {
       {locationOpen ? (
         <dialog ref={locationRef} onCancel={() => setLocationOpen(false)} aria-labelledby="delivery-location-title"
           className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none place-items-center bg-transparent px-4 open:grid backdrop:bg-transparent">
-          <button type="button" aria-label={georgian ? "ქალაქების სიის დახურვა" : "Close delivery location"} onClick={() => setLocationOpen(false)} tabIndex={-1} className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+          <div aria-hidden="true" onClick={() => setLocationOpen(false)} className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
           <section className="relative max-h-[90dvh] w-full overflow-auto max-w-md rounded-lg bg-hooma-background p-6 text-hooma-text shadow-2xl">
             <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-hooma-accent">{georgian ? "მიწოდების ადგილი" : "Delivery location"}</p><h2 id="delivery-location-title" className="mt-2 text-2xl font-semibold">{georgian ? "აირჩიე მიწოდების ქალაქი" : "Choose a delivery city"}</h2></div><button type="button" onClick={() => setLocationOpen(false)} aria-label={georgian ? "დახურვა" : "Close"} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-hooma-panel"><X size={19} /></button></div>
             <p className="mt-3 text-sm leading-6 text-hooma-muted">{georgian ? "ქალაქის არჩევანი ამ ბრაუზერში შეინახება. საბოლოო მისამართი და მიწოდების პირობები Checkout-ზე დადასტურდება." : "Your city choice is saved in this browser. The final address and delivery terms are confirmed at checkout."}</p>

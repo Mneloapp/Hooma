@@ -135,13 +135,21 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         </div>
         <div className="order-last min-w-0 [overflow-wrap:anywhere] lg:col-start-2 lg:row-start-2">
 
-          <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            {[
-              [Clock3, "ვადა", "Lead time", `${product.leadTimeDays} სამუშაო დღე მომზადებისთვის`, `${product.leadTimeDays} business days to prepare`],
+          <dl className="mt-6 divide-y divide-hooma-text/10 border-y border-hooma-text/10">
+            {([
+              [Clock3, "მომზადება", "Preparation", `${product.leadTimeDays} სამუშაო დღე`, `${product.leadTimeDays} business days`],
               [Factory, "წარმოება", "Production", "თბილისი", "Tbilisi"],
               [Truck, "მიწოდება", "Delivery", "ტრეკინგით", "Tracked"],
-            ].map(([Icon, labelKa, labelEn, valueKa, valueEn]) => { const DetailIcon = Icon as typeof Clock3; return <div key={String(labelEn)} className="rounded-xl border border-hooma-text/10 bg-white/65 p-4"><DetailIcon size={17} className="text-hooma-accent" /><p className="mt-3 text-xs text-hooma-muted"><LocalizedText ka={String(labelKa)} en={String(labelEn)} /></p><p className="mt-1 text-sm font-medium"><LocalizedText ka={String(valueKa)} en={String(valueEn)} /></p></div>; })}
-          </div>
+            ] as const).map(([Icon, labelKa, labelEn, valueKa, valueEn]) => (
+              <div key={labelEn} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 text-sm">
+                <dt className="flex items-center gap-2 text-hooma-muted">
+                  <Icon size={17} className="text-hooma-accent" aria-hidden="true" />
+                  <LocalizedText ka={labelKa} en={labelEn} />
+                </dt>
+                <dd className="ml-auto font-medium"><LocalizedText ka={valueKa} en={valueEn} /></dd>
+              </div>
+            ))}
+          </dl>
 
           <div className="mt-8">
             <h2 className="text-xl font-semibold"><LocalizedText ka="პროდუქტის შესახებ" en="About this product" /></h2>

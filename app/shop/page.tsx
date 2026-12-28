@@ -17,10 +17,22 @@ export const dynamic = "force-dynamic";
 
 type ShopParams = { category?: string; subcategory?: string; q?: string; material?: string; sort?: string; page?: string };
 
+type ShopQuery = Partial<Record<keyof ShopParams, string | string[]>>;
+
+function catalogParams(raw: ShopQuery): ShopParams {
+  const result: ShopParams = {};
+  for (const key of ["category", "subcategory", "q", "material", "sort", "page"] as const) {
+    const value = raw[key];
+    const first = Array.isArray(value) ? value[0] : value;
+    if (first?.trim()) result[key] = first.trim().slice(0, 120);
+  }
+  return result;
+}
+
 const PRODUCTS_PER_PAGE = 36;
 
-export async function generateMetadata({ searchParams }: { searchParams: Promise<ShopParams> }): Promise<Metadata> {
-  const params = await searchParams;
+export async function generateMetadata({ searchParams }: { searchParams: Promise<ShopQuery> }): Promise<Metadata> {
+  const params = catalogParams(await searchParams);
   const hasFilters = Object.values(params).some(Boolean);
   if (!hasFilters) {
     return publicPageMetadata({
@@ -42,13 +54,13 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   return { ...filteredMetadata, robots: privatePageMetadata.robots };
 }
 
-export default async function Shop({ searchParams }: { searchParams: Promise<ShopParams> }) {
-  const params = await searchParams;
+export default async function Shop({ searchParams }: { searchParams: Promise<ShopQuery> }) {
+  const params = catalogParams(await searchParams);
   const { category, subcategory, q = "", material, sort = "newest" } = params;
   const selectedCategory = category ? getCategory(category) : undefined;
   const catalogBasePath = selectedCategory ? categoryPath(selectedCategory.slug) : "/shop";
   const requestedPage = Number.parseInt(params.page ?? "1", 10);
-  const safeRequestedPage = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const safeRequestedPage = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= Math.floor(2147483647 / PRODUCTS_PER_PAGE) ? requestedPage : 1;
   const [initialCatalogPage, dailyDeals] = await Promise.all([
     getStorefrontCatalogPage({ category, subcategory, query: q, material, sort, page: safeRequestedPage, pageSize: PRODUCTS_PER_PAGE }),
     getDailyDeals(),
@@ -158,7 +170,7 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Sho
 
           <div className="border-t border-hooma-text/10 py-5"><h3 className="text-sm font-semibold"><LocalizedText ka="მასალა" en="Material" /></h3><div className="mt-3 grid gap-2 text-sm">{["PLA+", "PETG", "ASA", "TPU"].map((item) => <Link key={item} href={material === item ? buildHref({}, ["material"]) : buildHref({ material: item })} className="flex items-center gap-2 text-hooma-muted hover:text-hooma-text"><span className={cn("h-4 w-4 rounded border", material === item ? "border-hooma-accent bg-hooma-accent" : "border-hooma-text/20 bg-white")} />{item}</Link>)}</div></div>
 
-          <div className="border-t border-hooma-text/10 pt-5"><h3 className="text-sm font-semibold"><LocalizedText ka="მიწოდების ვადა" en="Delivery time" /></h3><p className="mt-3 flex items-start gap-2 text-sm leading-5 text-hooma-muted"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-hooma-accent" /><LocalizedText ka="მომზადება 3 სამუშაო დღეში" en="Prepared within 3 business days" /></p></div>
+          <div className="border-t border-hooma-text/10 pt-5"><h3 className="text-sm font-semibold"><LocalizedText ka="მომზადების ვადა" en="Preparation time" /></h3><p className="mt-3 flex items-start gap-2 text-sm leading-5 text-hooma-muted"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-hooma-accent" /><LocalizedText ka="3 სამუშაო დღე" en="3 business days" /></p></div>
         </aside>
 
         <div className="min-w-0">
