@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { recordReview } from "../../audited-products/verified/action";
 import { ArrowLeft, ExternalLink, LockKeyhole } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ProductEditor } from "@/components/admin/ProductEditor";
@@ -66,5 +67,8 @@ export default async function AdminProductDetail({ params }: { params: Promise<{
         {product.status === "draft" ? <section className="rounded-[1.5rem] border border-red-200 bg-white/75 p-5"><h2 className="font-semibold text-red-950">Draft-ის მართვა</h2><p className="mt-2 text-sm leading-6 text-hooma-muted">წაშლა გამოიყენე მხოლოდ სატესტო ან შეცდომით შექმნილი Draft-ისთვის. შეკვეთაში გამოყენებული პროდუქტი დაცულია.</p><div className="mt-4"><DeleteProductButton productId={product.id} productName={product.name_ka || product.hooma_name} /></div></section> : null}</div>
     </div>
     <ProductMediaEditor key={product.updated_at} productId={product.id} initialImages={galleryImages} initialVideo={video} />
+    {product.status === "draft" && product.catalog_audit_applied_at && <form action={recordReview.bind(null, product.id, product.updated_at)}>
+      <button className="rounded-lg border bg-white p-4">ფოტოები და აღწერა გადავამოწმე · სიაში დამატება</button>
+    </form>}
   </div>;
 }
