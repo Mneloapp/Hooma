@@ -218,11 +218,11 @@ export function CheckoutForm({
   }
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_420px] lg:px-8">
-      <form action={submit} className="order-2 space-y-5 rounded-[2rem] bg-white/75 p-6 shadow-soft lg:order-1">
+    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12 lg:py-12 lg:px-8">
+      <form action={submit} className="order-2 min-w-0 space-y-6 lg:order-1">
         <div>
           <p className="text-xs uppercase tracking-[0.24em] text-hooma-muted">{georgian ? "უსაფრთხო გადახდა" : "Secure checkout"}</p>
-          <h1 className="mt-3 text-3xl font-medium">{georgian ? "შეკვეთის გაფორმება" : "Complete your order"}</h1>
+          <h1 className="mt-3 text-2xl font-semibold sm:text-3xl">{georgian ? "შეკვეთის გაფორმება" : "Complete your order"}</h1>
           <p className="mt-3 text-hooma-muted">{georgian ? "სრული თანხა გადაიხდება საქართველოს ბანკის (BOG) უსაფრთხო გვერდზე. განვადება და თანხის გაყოფა არ გამოიყენება; წარმოებას გადახდის დადასტურების შემდეგ ოპერატორი ამოწმებს." : "The full amount is paid on Bank of Georgia’s (BOG) secure page. Installments and split payments are not used; an operator reviews the order after payment confirmation."}</p>
         </div>
         <div className={`rounded-2xl border p-4 text-sm ${checkoutAvailable ? "border-emerald-200 bg-emerald-50 text-emerald-950" : "border-amber-200 bg-amber-50 text-amber-950"}`}>
@@ -257,7 +257,7 @@ export function CheckoutForm({
         {message ? <p role="alert" aria-live="polite" className="rounded-2xl bg-hooma-panel p-4 text-sm text-hooma-text">{message}</p> : null}
         <Button className="w-full" disabled={!items.length || !pricesComplete || isPending || !checkoutAvailable}>{isPending ? (georgian ? "გადახდა მზადდება..." : "Preparing payment...") : pricesComplete ? (georgian ? `${money.format(total)} — სრული თანხის გადახდა` : `Pay ${money.format(total)} in full`) : (georgian ? "ფასი გადასამოწმებელია" : "Price requires review")}</Button>
       </form>
-      <aside className="order-1 h-fit rounded-[2rem] bg-white/75 p-6 shadow-soft lg:order-2 lg:sticky lg:top-24">
+      <aside className="order-1 h-fit min-w-0 rounded-lg border border-hooma-text/10 bg-white p-5 lg:order-2 lg:sticky lg:top-36">
         <h2 className="text-xl font-medium">{georgian ? "შეკვეთის შეჯამება" : "Order summary"}</h2>
         <div className="mt-5 space-y-4">
           {items.length ? items.map((item) => (

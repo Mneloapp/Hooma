@@ -67,9 +67,9 @@ const sectionsEn = [
 
 export default function TermsPage() {
   return (
-    <section className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8">
+    <section className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
       <p className="text-xs font-semibold uppercase tracking-[0.24em] text-hooma-accent"><LocalizedText ka="Hooma-ს პირობები" en="Hooma terms" /></p>
-      <h1 className="mt-4 text-4xl font-medium tracking-tight sm:text-5xl"><LocalizedText ka="გამოყენების პირობები" en="Terms of use" /></h1>
+      <h1 className="mt-4 text-2xl font-semibold sm:text-4xl"><LocalizedText ka="გამოყენების პირობები" en="Terms of use" /></h1>
       <p className="mt-4 text-sm text-hooma-muted"><LocalizedText ka="ბოლო განახლება: 5 აგვისტო, 2026" en="Last updated: August 5, 2026" /></p>
       <p className="mt-8 text-lg leading-8 text-hooma-muted">
         <LocalizedText ka="ეს პირობები არეგულირებს Hooma-ს ონლაინ პლატფორმითა და შეკვეთით დამზადების სერვისით სარგებლობას." en="These terms govern the use of Hooma’s online platform and made-to-order service." />

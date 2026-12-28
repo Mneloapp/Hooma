@@ -1,5 +1,7 @@
 "use server";
 
+import { isApprovedSource } from "@/lib/storefront-source";
+import { preparationDate } from "@/lib/preparation-date";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -232,10 +234,11 @@ export async function signupAction(_state: AuthState, formData: FormData): Promi
   const fullName = getString(formData, "full_name");
   const phone = getString(formData, "phone");
   const callback = new URL("/auth/callback", trustedSiteOrigin());
-  callback.searchParams.set("next", "/account");
+  const destination = getString(formData, "next") === "/checkout" ? "/checkout" : "/account";
+  callback.searchParams.set("next", destination);
   callback.searchParams.set("flow", "email");
 
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
@@ -245,6 +248,7 @@ export async function signupAction(_state: AuthState, formData: FormData): Promi
   });
 
   if (error) return { message: georgian ? "ანგარიშის შექმნა ვერ მოხერხდა. გადაამოწმე მონაცემები და სცადე ხელახლა." : "The account could not be created. Check your details and try again." };
+  if (data.session) redirect(destination);
   return { ok: true, message: georgian ? "ანგარიში შეიქმნა. თუ ელფოსტის დადასტურება ჩართულია, შეამოწმე შემოსული წერილები." : "Your account was created. If email confirmation is enabled, check your inbox." };
 }
 
@@ -319,6 +323,14 @@ export async function createOrderAction(formData: FormData): Promise<CreateOrder
     return { ok: false, message: "Invalid order payload." };
   }
 
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.items)
+    || [payload.latitude, payload.longitude, payload.guest_email, payload.guest_phone, payload.full_name,
+      payload.city, payload.address_line_1, payload.address_line_2, payload.postal_code, payload.notes,
+      payload.checkout_key].some(value => value != null && typeof value !== "string")
+    || payload.items.some(item => !item || typeof item.product_id !== "string" || typeof item.variant_id !== "string"
+      || typeof item.material !== "string" || typeof item.color !== "string" || !Number.isInteger(item.quantity))) {
+    return { ok: false, message: "Invalid order payload." };
+  }
   const georgian = isGeorgian(payload.language);
   const deliveryLatitude = payload.latitude?.trim() ? Number(payload.latitude) : null;
   const deliveryLongitude = payload.longitude?.trim() ? Number(payload.longitude) : null;
@@ -409,6 +421,16 @@ export async function createOrderAction(formData: FormData): Promise<CreateOrder
     };
   }
 
+  const requestedProducts = [...new Set(payload.items.map(item => item.product_id))];
+  if (!requestedProducts.every(id => uuidPattern.test(id))) {
+    return {ok:false,message:georgian ? "გადაამოწმე კალათა." : "Check the items in your cart."};
+  }
+  const {data: sources, error: sourceError} = await admin.from("product_sources")
+    .select("product_id,platform,source_url,commercial_use_allowed,media_use_allowed,license_status,verified_at")
+    .in("product_id",requestedProducts);
+  if (sourceError || !sources) return {ok:false,message:georgian ? "შემოწმება ვერ დასრულდა." : "Unable to verify the order."};
+  const producible = new Set(sources.filter(isApprovedSource).map((s:{product_id:string})=>s.product_id));
+
   const authoritativeItems = await Promise.all(payload.items.map(async (item) => {
     const catalogProduct = products.find((product) => product.id === item.product_id);
     const quantity = Number(item.quantity);
@@ -420,7 +442,7 @@ export async function createOrderAction(formData: FormData): Promise<CreateOrder
       return null;
     }
 
-    if (!uuidPattern.test(item.product_id) || !uuidPattern.test(item.variant_id)) return null;
+    if (!producible.has(item.product_id) || !uuidPattern.test(item.product_id) || !uuidPattern.test(item.variant_id)) return null;
     const { data: variant, error: variantError } = await admin
       .from("product_variants")
       .select("id, product_id, sku, size_label, material, available_colors, is_active, products!inner(hooma_name, status, production_status, catalog_audit_applied_at)")
@@ -440,10 +462,9 @@ export async function createOrderAction(formData: FormData): Promise<CreateOrder
 
     const joinedProduct = Array.isArray(variant.products) ? variant.products[0] : variant.products;
     if (!joinedProduct?.catalog_audit_applied_at) return null;
-    const availableColors = Array.isArray(variant.available_colors) && variant.available_colors.length ? variant.available_colors : ["სტანდარტული"];
-    const availableMaterials = variant.material ? [variant.material] : ["სტანდარტული"];
-    const material = availableMaterials.includes(item.material ?? "") ? item.material! : availableMaterials[0];
-    const color = availableColors.includes(item.color ?? "") ? item.color! : availableColors[0];
+    const { material, color } = item;
+    if (!material?.trim() || variant.material !== material || !color?.trim()
+      || !Array.isArray(variant.available_colors) || !variant.available_colors.includes(color)) return null;
     return {
       productId: item.product_id,
       variantId: item.variant_id,
@@ -455,7 +476,13 @@ export async function createOrderAction(formData: FormData): Promise<CreateOrder
       color,
     };
   }));
-  if (authoritativeItems.some((item) => item === null)) return { ok: false, message: georgian ? "კალათაში ერთი ან მეტი პროდუქტი არასწორია." : "One or more cart items are invalid." };
+  const invalid = authoritativeItems.findIndex((item) => item === null);
+  if (invalid !== -1) return {
+    ok: false,
+    message: georgian
+      ? `კალათის პოზიცია #${invalid + 1} მიუწვდომელია. ხელახლა აირჩიე პროდუქტი, მასალა და ფერი.`
+      : `Cart item #${invalid + 1} is unavailable. Please reselect the product, material and colour.`,
+  };
 
   const safeItems = authoritativeItems.filter((item): item is NonNullable<typeof item> => item !== null);
   const basket = safeItems.map((item) => {
@@ -488,13 +515,9 @@ export async function createOrderAction(formData: FormData): Promise<CreateOrder
     };
   }
 
-  const promisedAt = new Date();
-  let businessDays = 0;
-  while (businessDays < 3) {
-    promisedAt.setDate(promisedAt.getDate() + 1);
-    const weekday = promisedAt.getDay();
-    if (weekday !== 0 && weekday !== 6) businessDays += 1;
-  }
+  const holidays = (process.env.HOOMA_NON_WORKING_DAYS ?? "").split(",").map(day => day.trim());
+  const cutoff = Number(process.env.HOOMA_CUTOFF_HOUR ?? 24);
+  const promisedAt = preparationDate(new Date(), holidays, Number.isInteger(cutoff) && cutoff > 0 && cutoff <= 24 ? cutoff : 24);
 
   const deliveryAddress = {
     full_name: payload.full_name.trim(),

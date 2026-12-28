@@ -3,7 +3,7 @@ import { ContactSupportPage } from "@/components/contact/ContactSupportPage";
 import { isContactSupportEnabled } from "@/lib/contact/server";
 
 export const metadata: Metadata = {
-  title: "დახმარება და მხარდაჭერა | Hooma",
+  title: "დახმარება და მხარდაჭერა",
   description: "დაუკავშირდი Hooma-ს მხარდაჭერას შეკვეთის, გადახდის, მიწოდების, პროდუქტის ან ანგარიშის საკითხზე.",
 };
 

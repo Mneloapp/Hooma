@@ -64,7 +64,7 @@ export default function PrivacyPage() {
   return (
     <section className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8">
       <p className="text-xs font-semibold uppercase tracking-[0.24em] text-hooma-accent"><LocalizedText ka="Hooma-ს კონფიდენციალურობა" en="Hooma privacy" /></p>
-      <h1 className="mt-4 text-4xl font-medium tracking-tight sm:text-5xl"><LocalizedText ka="კონფიდენციალურობის პოლიტიკა" en="Privacy policy" /></h1>
+      <h1 className="mt-4 text-2xl font-medium [overflow-wrap:anywhere] sm:text-4xl"><LocalizedText ka="კონფიდენციალურობის პოლიტიკა" en="Privacy policy" /></h1>
       <p className="mt-4 text-sm text-hooma-muted"><LocalizedText ka="ბოლო განახლება: 5 აგვისტო, 2026" en="Last updated: August 5, 2026" /></p>
       <p className="mt-8 text-lg leading-8 text-hooma-muted">
         <LocalizedText ka="ეს პოლიტიკა განმარტავს, როგორ ამუშავებს Hooma მომხმარებლის პერსონალურ მონაცემებს ონლაინ მაღაზიისა და მასთან დაკავშირებული სერვისების მუშაობისას." en="This policy explains how Hooma processes personal data while operating its online store and related services." />

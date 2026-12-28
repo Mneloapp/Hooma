@@ -46,7 +46,7 @@ export default async function PaymentResultPage({
   const failed = order.payment_status === "failed";
   const refunded = order.payment_status === "refunded";
   const reviewRequired = order.payment_status === "review_required";
-  const settled = paid || failed || refunded || reviewRequired;
+  const settled = paid || failed || refunded;
   const historyVisible = paid || reviewRequired || refunded;
   const returnedFromFailure = query.return === "fail";
   const state = paid
@@ -63,8 +63,8 @@ export default async function PaymentResultPage({
         icon: <CircleAlert className="mx-auto text-orange-600" size={48} />,
         titleKa: "გადახდას დამატებითი შემოწმება სჭირდება",
         titleEn: "Payment needs additional review",
-        bodyKa: "სტატუსში შეუსაბამობა დაფიქსირდა. ხელახლა ნუ გადაიხდი — შეკვეთა უსაფრთხოდ შეჩერებულია და ჩვენი გუნდი გადაამოწმებს ბანკის ჩანაწერს.",
-        bodyEn: "A status mismatch was detected. Do not pay again—the order is safely on hold while our team reviews the bank record.",
+        bodyKa: "შეკვეთა შენახულია. ბანკის საბოლოო დასტურს ვამოწმებთ. ხელახლა ნუ გადაიხდი.",
+        bodyEn: "Your order is saved. We are verifying the final bank confirmation. Please do not pay again.",
         panel: "border-orange-200 bg-orange-50",
       }
       : failed || refunded
@@ -92,7 +92,7 @@ export default async function PaymentResultPage({
         <p className="mt-5 text-xs font-semibold uppercase tracking-[0.24em] text-hooma-muted">#{order.tracking_code ?? order.id.slice(0, 8).toUpperCase()}</p>
         <h1 className="mt-3 text-3xl font-semibold"><LocalizedText ka={state.titleKa} en={state.titleEn} /></h1>
         <p className="mt-4 leading-7 text-hooma-muted"><LocalizedText ka={state.bodyKa} en={state.bodyEn} /></p>
-        <PaymentResultAutoRefresh settled={settled} />
+        <PaymentResultAutoRefresh settled={settled} reviewing={reviewRequired} />
         <p className="mt-5 text-2xl font-semibold">{money.format(Number(order.total ?? 0))}</p>
         <p className="mt-2 text-xs text-hooma-muted">
           <LocalizedText ka="პროდუქტები" en="Products" /> {money.format(Number(order.subtotal ?? 0))}

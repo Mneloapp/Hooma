@@ -31,13 +31,15 @@ export function SwatchSelector({
         {options.map((option) => (
           <button
             key={option}
+            aria-pressed={value === option}
+            type="button"
             onClick={() => onChange(option)}
             className={cn(
               "inline-flex min-h-10 items-center gap-2 rounded-full border px-3 text-sm transition",
               value === option ? "border-hooma-accent bg-hooma-accent/10" : "border-hooma-text/10 bg-white hover:border-hooma-accent/50",
             )}
           >
-            {colorMode ? <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: productColorHex(option) }} /> : null}
+            {colorMode ? <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: productColorHex(Object.keys(colorNamesEn).find(ka => colorNamesEn[ka].toLowerCase() === option.toLowerCase()) ?? option) }} /> : null}
             {language === "en" ? colorNamesEn[option] ?? option : option}
           </button>
         ))}

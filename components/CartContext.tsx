@@ -50,6 +50,8 @@ export type { CartItem } from "@/lib/cart-storage";
 type CartContextValue = {
   items: CartItem[];
   isOpen: boolean;
+  isGuest: boolean;
+  ready: boolean;
   openCart: () => void;
   closeCart: () => void;
   addItem: (item: CartItem) => void;
@@ -398,8 +400,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const session = readCheckoutPaymentSessionPointer();
     if (!session) return;
     const recoveryKey = `${cart.storageKey}:${session.checkoutKey}`;
-    if (recoveredCheckoutKeysRef.current.has(recoveryKey)) return;
-    recoveredCheckoutKeysRef.current.add(recoveryKey);
+    const recoveryKeys = recoveredCheckoutKeysRef.current;
+    if (recoveryKeys.has(recoveryKey)) return;
+    recoveryKeys.add(recoveryKey);
     let active = true;
     let retryTimer: number | null = null;
     let attempts = 0;
@@ -448,7 +451,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
       if (retryTimer !== null) window.clearTimeout(retryTimer);
-      recoveredCheckoutKeysRef.current.delete(recoveryKey);
+      recoveryKeys.delete(recoveryKey);
     };
   }, [cart.storageKey, reconcilePaymentOrder, trackPendingPaymentOrder]);
 
@@ -494,8 +497,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     };
 
     void synchronize();
-    const onlyFailedMarkers = cart.pendingPaymentOrders.length > 0
-      && cart.pendingPaymentOrders.every(
+    const onlyFailedMarkers = cartRef.current.pendingPaymentOrders.length > 0
+      && cartRef.current.pendingPaymentOrders.every(
         (marker) => marker.lastObservedStatus === "failed",
       );
     // A failed receipt is a bounded safety tombstone because SQL permits a
@@ -521,6 +524,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CartContextValue>(
     () => ({
       items: cart.items,
+      ready: cart.storageKey !== null,
+      isGuest: cart.storageKey === GUEST_CART_STORAGE_KEY,
       isOpen,
       openCart: () => setIsOpen(true),
       closeCart: () => setIsOpen(false),
@@ -574,7 +579,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }),
     [
       cart.items,
-      pendingPaymentOrderKey,
+      cart.storageKey,
+      cart.pendingPaymentOrders,
       isOpen,
       reconcilePaymentOrder,
       trackPendingPaymentOrder,

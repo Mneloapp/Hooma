@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
+import { getCategory } from "@/data/catalog";
 import { categoryPath } from "@/lib/seo";
 
 type CategoryPoster = {
@@ -159,10 +160,10 @@ export function HomeCategoryHero() {
     <section
       aria-label={georgian ? "პროდუქტების კატეგორიები" : "Product categories"}
       aria-roledescription={georgian ? "კარუსელი" : "carousel"}
-      className="relative bg-[#111622]"
+      className="store-hero relative bg-[#151e22]"
     >
       <h1 className="sr-only">
-        {georgian ? "Hooma — 3D-დაბეჭდილი პროდუქტები" : "Hooma — 3D-printed products"}
+        {georgian ? "Hooma — პრაქტიკული ნივთები ყოველდღიურობისთვის" : "Hooma — useful objects for everyday life"}
       </h1>
       <ul
         id={carouselId}
@@ -174,6 +175,8 @@ export function HomeCategoryHero() {
       >
         {categoryPosters.map((poster, index) => {
           const title = georgian ? poster.titleKa : poster.titleEn;
+          const category = getCategory(poster.slug);
+          const label = georgian ? category?.nameKa : category?.name;
           const isInitialPoster = index === 0;
 
           return (
@@ -188,7 +191,7 @@ export function HomeCategoryHero() {
                 href={categoryPath(poster.slug)}
                 aria-label={title}
                 tabIndex={index === activeIndex ? 0 : -1}
-                className="group relative block h-[380px] overflow-hidden bg-[#111622] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-hooma-secondary sm:h-[420px] lg:h-[480px]"
+                className="group relative block h-[440px] overflow-hidden bg-[#151e22] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-hooma-secondary sm:h-[430px] lg:h-[500px] 2xl:h-[560px]"
               >
                 {/* Global image unoptimization strips `sizes` from next/image output. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -201,27 +204,17 @@ export function HomeCategoryHero() {
                   loading={isInitialPoster ? "eager" : "lazy"}
                   fetchPriority={isInitialPoster ? "high" : "auto"}
                   decoding="async"
-                  className="absolute inset-0 h-full w-full object-cover object-[45%_center] transition duration-700 group-hover:scale-[1.015] sm:object-center xl:object-contain xl:object-right"
+                  className="absolute inset-0 h-full w-full object-cover object-[79%_center] transition duration-700 group-hover:scale-[1.015] sm:object-center sm:object-cover lg:object-[50%_64%]"
                 />
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-r from-[#0d1929]/95 via-[#0d1929]/80 to-[#0d1929]/50 sm:via-[#0d1929]/75 sm:to-[#0d1929]/5"
-                />
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#FFF1EA] via-[#FFF1EA]/35 to-transparent"
-                />
-
-                <div className="relative mx-auto flex h-full max-w-[1480px] items-center px-6 pb-12 sm:px-10 sm:pb-16 lg:px-14">
-                  <div className="max-w-[19rem] sm:max-w-[38rem]">
-                    <h2 className="text-3xl font-semibold leading-[1.08] tracking-tight text-white sm:text-4xl lg:text-5xl">
-                      {title}
+                <span aria-hidden="true" className="poster-shade absolute inset-0" />
+                <div className="relative mx-auto flex h-full max-w-[1480px] items-end px-5 pb-20 sm:items-center sm:px-8 sm:pb-12 lg:px-14">
+                  <div className="max-w-[25rem] sm:w-[48%] lg:max-w-[31rem]">
+                    <span className="mb-3 flex items-center gap-3 text-sm font-medium text-white/90"><span className="h-px w-7 bg-hooma-secondary" />{label}</span>
+                    <h2 className="text-balance text-[22px] font-semibold leading-[1.3] text-white sm:text-[28px] lg:text-[36px] xl:text-[40px]">
+                      {isInitialPoster ? (georgian ? "ნივთები შენი სახლისთვის" : "Objects for your home") : title}
                     </h2>
-                    <span
-                      aria-hidden="true"
-                      className="mt-6 hidden size-11 items-center justify-center rounded-full bg-white text-hooma-text shadow-lg transition group-hover:bg-hooma-secondary group-focus-visible:bg-hooma-secondary sm:inline-flex"
-                    >
-                      <ArrowRight size={18} />
+                    <span className="mt-5 inline-flex min-h-11 items-center gap-3 rounded-lg bg-white px-5 text-sm font-semibold text-hooma-text transition group-hover:bg-hooma-secondary sm:mt-7">
+                      {georgian ? "კოლექციის ნახვა" : "Shop collection"} <ArrowRight size={17} />
                     </span>
                   </div>
                 </div>
@@ -235,7 +228,7 @@ export function HomeCategoryHero() {
         {activeTitle} — {activeIndex + 1} / {categoryPosters.length}
       </span>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-14 z-20 mx-auto flex max-w-[1480px] items-center justify-between px-4 sm:bottom-16 sm:px-6 lg:px-8">
+      <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 mx-auto flex max-w-[1480px] items-center gap-4 px-5 sm:bottom-6 sm:px-8 lg:px-14">
         <div className="pointer-events-auto flex gap-2">
           <button
             type="button"
@@ -243,7 +236,7 @@ export function HomeCategoryHero() {
             disabled={activeIndex === 0}
             aria-controls={carouselId}
             aria-label={georgian ? "წინა კატეგორია" : "Previous category"}
-            className="inline-flex size-11 items-center justify-center rounded-full border border-white/20 bg-[#111622]/75 text-white shadow-lg backdrop-blur transition hover:bg-[#111622] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hooma-secondary disabled:cursor-not-allowed disabled:opacity-35"
+            className="inline-flex size-11 items-center justify-center rounded-full border border-white/50 bg-black/15 text-white transition hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hooma-secondary disabled:cursor-not-allowed disabled:opacity-35"
           >
             <ChevronLeft size={20} aria-hidden="true" />
           </button>
@@ -253,7 +246,7 @@ export function HomeCategoryHero() {
             disabled={activeIndex === categoryPosters.length - 1}
             aria-controls={carouselId}
             aria-label={georgian ? "შემდეგი კატეგორია" : "Next category"}
-            className="inline-flex size-11 items-center justify-center rounded-full border border-white/20 bg-[#111622]/75 text-white shadow-lg backdrop-blur transition hover:bg-[#111622] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hooma-secondary disabled:cursor-not-allowed disabled:opacity-35"
+            className="inline-flex size-11 items-center justify-center rounded-full border border-white/50 bg-black/15 text-white transition hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hooma-secondary disabled:cursor-not-allowed disabled:opacity-35"
           >
             <ChevronRight size={20} aria-hidden="true" />
           </button>
@@ -261,12 +254,12 @@ export function HomeCategoryHero() {
 
         <div
           aria-hidden="true"
-          className="pointer-events-auto rounded-full bg-[#111622]/70 px-3 py-2 text-xs font-semibold tabular-nums text-white shadow-lg backdrop-blur sm:hidden"
+          className="text-sm font-medium tabular-nums text-white sm:hidden"
         >
           {activeIndex + 1} / {categoryPosters.length}
         </div>
 
-        <div className="pointer-events-auto hidden items-center rounded-full bg-[#111622]/70 px-2 py-1 shadow-lg backdrop-blur sm:flex">
+        <div className="pointer-events-auto hidden items-center sm:flex">
           {categoryPosters.map((poster, index) => (
             <button
               key={poster.slug}
@@ -283,8 +276,8 @@ export function HomeCategoryHero() {
             >
               <span
                 aria-hidden="true"
-                className={`h-2 rounded-full transition-all ${
-                  index === activeIndex ? "w-4 bg-hooma-secondary" : "w-2 bg-white/45 hover:bg-white/75"
+                className={`h-1 rounded-full transition-all ${
+                  index === activeIndex ? "w-5 bg-hooma-secondary" : "w-4 bg-white/40 hover:bg-white/75"
                 }`}
               />
             </button>

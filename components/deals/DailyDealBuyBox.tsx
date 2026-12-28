@@ -2,36 +2,16 @@
 
 import { BadgePercent, CheckCircle2, Clock3, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/Button";
-import { useCart } from "@/components/CartContext";
 import type { DailyDeal } from "@/lib/daily-deals";
 import { useLanguage } from "@/components/LanguageProvider";
 
 const money = new Intl.NumberFormat("ka-GE", { style: "currency", currency: "GEL" });
 
 export function DailyDealBuyBox({ deal }: { deal: DailyDeal }) {
-  const { addItem } = useCart();
   const { language } = useLanguage();
   const georgian = language === "ka";
   const purchasable = !deal.preview && deal.dealPrice !== null && deal.originalPrice !== null;
 
-  const addToCart = () => {
-    if (!purchasable) return;
-    addItem({
-      product_id: deal.productId,
-      variant_id: deal.variantId,
-      inventory_id: null,
-      product_name: deal.nameEn,
-      name: deal.name,
-      image: deal.image,
-      sku: deal.sku,
-      size_label: deal.sizeLabel,
-      material: "სტანდარტული",
-      color: "სტანდარტული",
-      quantity: 1,
-      price: deal.dealPrice,
-      pricePlaceholder: "ფასი დამტკიცების შემდეგ",
-    });
-  };
 
   return (
     <aside className="rounded-2xl border border-hooma-text/10 bg-white p-5 shadow-sm lg:sticky lg:top-32">
@@ -42,9 +22,9 @@ export function DailyDealBuyBox({ deal }: { deal: DailyDeal }) {
       <div className="mt-5 grid gap-3 rounded-xl bg-hooma-panel p-4 text-xs leading-5 text-hooma-muted">
         <p className="flex gap-2"><Clock3 size={15} className="mt-0.5 shrink-0 text-hooma-accent" />{georgian ? "შეთავაზება მოქმედებს თბილისის დროით მიმდინარე დღის ბოლომდე." : "The offer is valid until the end of the current day in Tbilisi time."}</p>
         <p className="flex gap-2"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-hooma-accent" />{georgian ? "საბოლოო ფასი Checkout-ზე დაცულ სერვერზე ხელახლა მოწმდება." : "The final price is revalidated on the secure server at checkout."}</p>
-        <p className="flex gap-2"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-hooma-accent" />{georgian ? "3 სამუშაო დღე შეკვეთიდან მიწოდებამდე." : "3 business days from order to delivery."}</p>
+        <p className="flex gap-2"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-hooma-accent" />{georgian ? "მომზადება 3 სამუშაო დღეში." : "Prepared within 3 business days."}</p>
       </div>
-      <Button className="mt-5 w-full" onClick={addToCart} disabled={!purchasable}>{georgian ? "კალათაში დამატება" : "Add to cart"}</Button>
+      {purchasable ? <Button className="mt-5 w-full" href={`/product/${encodeURIComponent(deal.slug)}`}>{georgian ? "ვარიანტის არჩევა" : "Choose options"}</Button> : null}
       {!purchasable ? <p className="mt-3 text-center text-xs leading-5 text-hooma-muted">{georgian ? "ეს დემო პროდუქტი შესაძენად მხოლოდ ფასისა და წარმოების პროფილის დამტკიცების შემდეგ გააქტიურდება." : "This demo product becomes purchasable after its price and production profile are approved."}</p> : null}
     </aside>
   );

@@ -10,19 +10,19 @@ const config: Config = {
     extend: {
       colors: {
         hooma: {
-          background: "#FFF8F2",
-          text: "#24324A",
-          accent: "#CF4328",
-          secondary: "#FFC857",
-          muted: "#6F6B73",
-          panel: "#FFECE4",
+          background: "#FAFAF7",
+          text: "#202B29",
+          accent: "#AE432A",
+          secondary: "#F2CE82",
+          muted: "#606B67",
+          panel: "#EDF1ED",
         },
       },
       fontFamily: {
         sans: ["Avenir Next", "Avenir", "Nunito Sans", "Inter", "system-ui", "sans-serif"],
       },
       boxShadow: {
-        soft: "0 24px 70px rgba(36, 50, 74, 0.14)",
+        soft: "0 8px 32px rgba(32, 43, 41, 0.07)",
       },
     },
   },

@@ -367,6 +367,14 @@ export function getDirectStorefrontAnswer(
   language: StorefrontAssistantLanguage,
 ): StorefrontAssistantReply | null {
   const normalized = normalize(message);
+  if (/(ჩამომეჭრა|ჩამომაჭრა|ჩამოიჭრა|ორჯერ გადავიხად|გადავიხადე.{0,50}(არ ჩანს|არ დადასტურ|მოწმდება)|charged (?:twice|but)|paid but|payment (?:pending|not confirmed))/.test(normalized)) {
+    return {
+      answer: language === "ka"
+        ? "თუ თანხა ჩამოგეჭრა, ხელახლა ნუ გადაიხდი. სტატუსი შეამოწმე შენს შეკვეთებში. თუ შეკვეთა არ ჩანს ან ჩამოჭრა განმეორდა, დაუკავშირდი მხარდაჭერას."
+        : "If you were charged, do not pay again. Check My Orders. Contact support if your order is missing or you were charged twice.",
+      actions: ["orders","contact"], suggestions: [], products: [], source:"knowledge",
+    };
+  }
   const matches = (candidate: KnowledgeRule) =>
     candidate.keywords.some((keyword) => normalized.includes(keyword));
   const returnsRule = rules.find((candidate) => candidate.faqId === "returns");

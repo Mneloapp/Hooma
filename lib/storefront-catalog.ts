@@ -1,8 +1,10 @@
+import { isApprovedSource } from "@/lib/storefront-source";
 import "server-only";
+import { dimensionLabel, productCopy } from "@/lib/catalog-copy";
 
 import { unstable_cache } from "next/cache";
 import type { Product, ProductCategory, ProductVariant } from "@/data/products";
-import type { ProductCardData } from "@/lib/product-card";
+import { toProductCardData, type ProductCardData } from "@/lib/product-card";
 import { loadStorefrontSitemapCatalog } from "@/lib/storefront-sitemap";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createSitemapCatalogClient } from "@/lib/supabase/sitemap";
@@ -55,6 +57,7 @@ export type StorefrontCatalogPageOptions = {
 export type StorefrontCatalogPage = {
   products: ProductCardData[];
   totalCount: number;
+  unavailable?: boolean;
 };
 
 export type StorefrontHomeCards = {
@@ -131,25 +134,6 @@ function safeCatalogVideo(value: unknown) {
   }
 }
 
-function dimensionLabel(value: unknown) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return "TBD";
-  const row = value as Record<string, unknown>;
-  const parts = [row.x, row.y, row.z].filter((item) => typeof item === "number" || typeof item === "string");
-  return parts.length ? `${parts.join(" × ")} ${typeof row.unit === "string" ? row.unit : "mm"}` : "TBD";
-}
-
-function safeSourceUrl(value: unknown) {
-  if (typeof value !== "string") return false;
-  try {
-    const url = new URL(value);
-    const host = url.hostname.toLowerCase();
-    const supportedHosts = ["makerworld.com", "printables.com", "thingiverse.com", "thangs.com", "myminifactory.com", "cults3d.com"];
-    return url.protocol === "https:" && supportedHosts.some((supported) => host === supported || host.endsWith(`.${supported}`));
-  } catch {
-    return false;
-  }
-}
-
 function variantColorProfile(value: unknown) {
   const attributes = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const fixedColorPalette = Array.isArray(attributes.fixed_color_palette)
@@ -189,9 +173,27 @@ function storefrontCardSelect() {
   return "id:product_id,slug,hooma_name,name_ka,category_slug,category_name_en,category_name_ka,subcategory_slug,subcategory_name_en,subcategory_name_ka,hero_image,price,price_placeholder,lead_time_days,rating_average,rating_count,sales_count,popularity_score";
 }
 
+export function localPreview() {
+  return process.env.NODE_ENV === "development" && process.env.HOOMA_LOCAL_PREVIEW === "1"
+    && !process.env.VERCEL && !process.env.NEXT_PUBLIC_SUPABASE_URL && !process.env.SUPABASE_SECRET_KEY;
+}
+
+async function localCards(options: StorefrontCatalogPageOptions) {
+  const { products } = await import("@/data/products");
+  const term = options.query?.trim().toLowerCase();
+  const matches = products.filter(p => (!options.category || p.categorySlug === options.category)
+    && (!options.subcategory || p.subcategorySlug === options.subcategory)
+    && (!options.material || p.availableMaterials.includes(options.material))
+    && (!term || [p.nameKa, p.hoomaName, ...p.tags].some(s=>s.toLowerCase().includes(term))));
+  const size = options.pageSize ?? 36;
+  const start = ((options.page ?? 1)-1)*size;
+  return {products:matches.slice(start,start+size).map(toProductCardData), totalCount:matches.length};
+}
+
 async function loadStorefrontCatalogPage(options: StorefrontCatalogPageOptions = {}): Promise<StorefrontCatalogPage> {
   const admin = createAdminClient() as any;
-  if (!admin) return { products: [], totalCount: 0 };
+  if (!admin && localPreview()) return localCards(options);
+  if (!admin) return { products: [], totalCount: 0, unavailable: true };
 
   const { data, error } = await admin.rpc("get_storefront_catalog_page_v1", {
     requested_category: options.category?.trim() || null,
@@ -204,11 +206,14 @@ async function loadStorefrontCatalogPage(options: StorefrontCatalogPageOptions =
   });
   if (error) {
     console.error("[storefront-catalog] Failed to load the requested catalog page.", error.message);
-    return { products: [], totalCount: 0 };
+    throw new Error("CATALOG_PAGE_UNAVAILABLE");
   }
 
   const payload = data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : {};
-  const rows = Array.isArray(payload.items) ? payload.items as StorefrontCardRow[] : [];
+  if (!Array.isArray(payload.items) || !Number.isSafeInteger(Number(payload.total_count)) || Number(payload.total_count) < 0) {
+    throw new Error("CATALOG_PAGE_UNAVAILABLE");
+  }
+  const rows = payload.items as StorefrontCardRow[];
   return {
     products: rows.map(toStorefrontCard),
     totalCount: Number(payload.total_count || 0),
@@ -242,6 +247,11 @@ export async function getStorefrontCatalogPage(options: StorefrontCatalogPageOpt
 
 async function loadStorefrontHomeCards(perSection = 12): Promise<StorefrontHomeCards> {
   const admin = createAdminClient() as any;
+  if (!admin && localPreview()) {
+    const categoryProducts: Record<string, ProductCardData[]> = {};
+    for (const card of (await localCards({})).products) (categoryProducts[card.categorySlug] ??= []).push(card);
+    return {categoryProducts};
+  }
   if (!admin) return { categoryProducts: {} };
 
   const { data, error } = await admin.rpc("get_storefront_home_cards_v1", {
@@ -373,6 +383,7 @@ export async function getStorefrontPublicCategorySlugs(): Promise<string[]> {
 
 async function loadStorefrontProductBySlug(slug: string): Promise<Product | undefined> {
   const admin = createAdminClient() as any;
+  if (!admin && localPreview()) return (await import("@/data/products")).getProductBySlug(slug);
   if (!admin) return undefined;
 
   const { data: cardRow, error: cardError } = await admin
@@ -380,13 +391,14 @@ async function loadStorefrontProductBySlug(slug: string): Promise<Product | unde
     .select(storefrontCardSelect())
     .eq("slug", slug)
     .maybeSingle();
-  if (cardError || !cardRow) return undefined;
+  if (cardError) throw new Error("CATALOG_UNAVAILABLE");
+  if (!cardRow) return undefined;
   const card = toStorefrontCard(cardRow as StorefrontCardRow);
 
-  const [{ data: row }, { data: variantRows }, { data: sourceRows }] = await Promise.all([
+  const [{ data: row, error: rowError }, { data: variantRows, error: variantError }, { data: sourceRows, error: sourceError }] = await Promise.all([
     admin
       .from("products")
-      .select("id,slug,hooma_name,name_ka,short_description,short_description_ka,long_description,hero_image,gallery_images,video_url,tags,is_featured,price_placeholder,currency,base_price,sale_price,delivery_estimate,lead_time_business_days,estimated_print_minutes,catalog_audit_applied_at")
+      .select("id,slug,hooma_name,name_ka,short_description,short_description_ka,long_description,long_description_ka,hero_image,gallery_images,video_url,tags,is_featured,price_placeholder,currency,base_price,sale_price,delivery_estimate,lead_time_business_days,estimated_print_minutes,catalog_audit_applied_at")
       .eq("id", card.id)
       .eq("status", "active")
       .eq("production_status", "approved")
@@ -399,36 +411,35 @@ async function loadStorefrontProductBySlug(slug: string): Promise<Product | unde
       .eq("is_active", true),
     admin
       .from("product_sources")
-      .select("platform,creator_name,license_status,source_url,commercial_use_allowed,media_use_allowed")
+      .select("platform,creator_name,license_status,verified_at,source_url,commercial_use_allowed,media_use_allowed")
       .eq("product_id", card.id)
       .in("license_status", ["verified", "not_required"]),
   ]);
+  if (rowError || variantError || sourceError) throw new Error("PRODUCT_UNAVAILABLE");
   if (!row) return undefined;
 
-  const source = (sourceRows ?? []).find((candidate: any) => candidate.commercial_use_allowed === true
-    && candidate.media_use_allowed === true
-    && (candidate.platform === "hooma" || safeSourceUrl(candidate.source_url)));
+  const source = (sourceRows ?? []).find(isApprovedSource);
   if (!source) return undefined;
 
   const heroImage = safeCatalogImage(row.hero_image, card.heroImage);
   const rawVariants = (variantRows ?? []).filter((variant: any) => Number(variant.price ?? row.sale_price ?? row.base_price) > 0);
   if (!rawVariants.length) return undefined;
   const variants: ProductVariant[] = rawVariants.map((variant: any) => {
-    const material = typeof variant.material === "string" && variant.material ? variant.material : "PLA+";
-    const availableColors = Array.isArray(variant.available_colors) && variant.available_colors.length ? variant.available_colors : ["სტანდარტული"];
+    const material = typeof variant.material === "string" && variant.material ? variant.material : "";
+    const availableColors = Array.isArray(variant.available_colors) && variant.available_colors.length ? variant.available_colors : [];
     return {
       id: variant.id,
       sku: variant.sku,
       sizeLabel: variant.size_label || "Standard",
       layoutLabel: variant.layout_label || "Catalog",
-      productDimensionsCm: dimensionLabel(variant.product_dimensions_cm),
+      productDimensionsCm: dimensionLabel(variant.product_dimensions_cm, true),
       packingDimensionsCm: dimensionLabel(variant.packing_dimensions_cm),
       grossWeightKg: variant.gross_weight_kg === null ? "—" : String(variant.gross_weight_kg),
       image: safeCatalogImage(variant.image, heroImage),
       price: Number(variant.price ?? row.sale_price ?? row.base_price),
       pricePlaceholder: variant.price_placeholder || row.price_placeholder || "ფასი დამტკიცებულია",
       availableColors,
-      availableMaterials: [material],
+      availableMaterials: material ? [material] : [],
       ...variantColorProfile(variant.attributes),
     };
   });
@@ -446,9 +457,7 @@ async function loadStorefrontProductBySlug(slug: string): Promise<Product | unde
     categorySlug: card.categorySlug,
     subcategory: card.subcategory,
     subcategorySlug: card.subcategorySlug,
-    shortDescription: row.short_description || "Made on demand by Hooma.",
-    shortDescriptionKa: row.short_description_ka || row.short_description || "პროდუქტი მზადდება შეკვეთის შემდეგ.",
-    longDescription: row.long_description || row.short_description || "",
+    ...productCopy(row),
     heroImage,
     galleryImages: galleryImages.length ? galleryImages : [heroImage],
     videoUrl: safeCatalogVideo(row.video_url),
@@ -460,13 +469,13 @@ async function loadStorefrontProductBySlug(slug: string): Promise<Product | unde
     price: card.price,
     pricePlaceholder: card.pricePlaceholder,
     currency: "GEL",
-    deliveryEstimate: row.delivery_estimate || "3 სამუშაო დღე შეკვეთიდან მიწოდებამდე",
+    deliveryEstimate: row.delivery_estimate || "მომზადება 3 სამუშაო დღეში",
     leadTimeDays: card.leadTimeDays,
     estimatedPrintHours: row.estimated_print_minutes ? Number(row.estimated_print_minutes) / 60 : null,
     licenseStatus: source.license_status === "not_required" ? "not_required" : "verified",
     sourcePlatform: source.platform === "hooma" ? "hooma" : source.platform === "makerworld" ? "makerworld" : "external",
     sourceCreator: source.creator_name || undefined,
-    isOrderable: true,
+    isOrderable: variants.some(variant => variant.availableColors.length && variant.availableMaterials.length),
     ratingAverage: card.ratingAverage,
     ratingCount: card.ratingCount,
     reviewCount: card.ratingCount,
@@ -480,7 +489,7 @@ export async function getStorefrontProductBySlug(slug: string): Promise<Product 
   if (!normalizedSlug) return undefined;
   return unstable_cache(
     () => loadStorefrontProductBySlug(normalizedSlug),
-    ["storefront-product-by-slug-v1", normalizedSlug],
+    ["storefront-product-by-slug-v2", normalizedSlug],
     {
       revalidate: STOREFRONT_DISPLAY_CACHE_SECONDS,
       tags: [
@@ -499,7 +508,7 @@ export async function getAdminPreviewProductById(productId: string): Promise<Pro
   if (!profile || !admin) return null;
 
   const [{ data: row }, { data: categoryRows }, { data: variantRows }, { data: sourceRows }, { data: metricRows }] = await Promise.all([
-    admin.from("products").select("id,slug,hooma_name,name_ka,category_id,short_description,short_description_ka,long_description,hero_image,gallery_images,video_url,tags,is_featured,price_placeholder,currency,base_price,delivery_estimate,lead_time_business_days,estimated_print_minutes").eq("id", productId).maybeSingle(),
+    admin.from("products").select("id,slug,hooma_name,name_ka,category_id,short_description,short_description_ka,long_description,long_description_ka,hero_image,gallery_images,video_url,tags,is_featured,price_placeholder,currency,base_price,delivery_estimate,lead_time_business_days,estimated_print_minutes").eq("id", productId).maybeSingle(),
     admin.from("categories").select("id,parent_id,slug,name_en,name_ka"),
     admin.from("product_variants").select("id,product_id,sku,size_label,layout_label,product_dimensions_cm,packing_dimensions_cm,gross_weight_kg,image,price,price_placeholder,available_colors,material,attributes,is_active").eq("product_id", productId).eq("is_active", true),
     admin.from("product_sources").select("platform,creator_name").eq("product_id", productId).limit(1),
@@ -519,22 +528,22 @@ export async function getAdminPreviewProductById(productId: string): Promise<Pro
   if (!rawVariants.length) return null;
 
   const variants: ProductVariant[] = rawVariants.map((variant: any) => {
-    const material = typeof variant.material === "string" && variant.material ? variant.material : "PLA+";
-    const availableColors = Array.isArray(variant.available_colors) && variant.available_colors.length ? variant.available_colors : ["სტანდარტული"];
+    const material = typeof variant.material === "string" && variant.material ? variant.material : "";
+    const availableColors = Array.isArray(variant.available_colors) && variant.available_colors.length ? variant.available_colors : [];
     const colorProfile = variantColorProfile(variant.attributes);
     return {
       id: variant.id,
       sku: variant.sku,
       sizeLabel: variant.size_label || "Standard",
       layoutLabel: variant.layout_label || "Catalog preview",
-      productDimensionsCm: dimensionLabel(variant.product_dimensions_cm),
+      productDimensionsCm: dimensionLabel(variant.product_dimensions_cm, true),
       packingDimensionsCm: dimensionLabel(variant.packing_dimensions_cm),
       grossWeightKg: variant.gross_weight_kg === null ? "—" : String(variant.gross_weight_kg),
       image: safeCatalogImage(variant.image, heroImage),
       price: Number(variant.price ?? row.base_price),
       pricePlaceholder: variant.price_placeholder || row.price_placeholder || "ფასი დამტკიცებულია",
       availableColors,
-      availableMaterials: [material],
+      availableMaterials: material ? [material] : [],
       ...colorProfile,
     };
   });
@@ -553,9 +562,7 @@ export async function getAdminPreviewProductById(productId: string): Promise<Pro
     categorySlug,
     subcategory: subcategory?.name_en || parentCategory?.name_en || "Catalog",
     subcategorySlug: subcategory?.slug || categorySlug,
-    shortDescription: row.short_description || "Made on demand by Hooma.",
-    shortDescriptionKa: row.short_description_ka || row.short_description || "პროდუქტი მზადდება შეკვეთის შემდეგ.",
-    longDescription: row.long_description || row.short_description || "",
+    ...productCopy(row),
     heroImage,
     galleryImages: galleryImages.length ? galleryImages : [heroImage],
     videoUrl: safeCatalogVideo(row.video_url),
@@ -567,7 +574,7 @@ export async function getAdminPreviewProductById(productId: string): Promise<Pro
     price: Number.isFinite(price) ? price : Number(row.base_price),
     pricePlaceholder: row.price_placeholder || "ფასი დამტკიცებულია",
     currency: "GEL",
-    deliveryEstimate: row.delivery_estimate || "3 სამუშაო დღე შეკვეთიდან მიწოდებამდე",
+    deliveryEstimate: row.delivery_estimate || "მომზადება 3 სამუშაო დღეში",
     leadTimeDays: Number(row.lead_time_business_days || 3),
     estimatedPrintHours: row.estimated_print_minutes ? Number(row.estimated_print_minutes) / 60 : null,
     licenseStatus: "pending",
