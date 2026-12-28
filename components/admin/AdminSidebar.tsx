@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { BrandLogo } from "@/components/BrandLogo";
+import { AdminNavigation } from "./AdminNavigation";
 import { hasPermission, type Permission } from "@/lib/auth/permissions";
 import type { Profile } from "@/lib/supabase/types";
 
@@ -24,15 +25,12 @@ export const adminNavItems: Array<[string, string, Permission]> = [
 export function AdminSidebar({ profile }: { profile: Profile | null }) {
   const visibleItems = profile ? adminNavItems.filter(([, , permission]) => hasPermission(profile.role, permission)) : adminNavItems;
   return (
-    <aside className="hidden w-64 shrink-0 border-r border-hooma-text/10 bg-white/65 p-6 lg:block">
-      <Link href="/" className="text-2xl font-semibold tracking-tight">Hooma</Link>
-      <nav className="mt-10 space-y-1">
-        {visibleItems.map(([href, label]) => (
-          <Link key={href} href={href} className="block rounded-full px-4 py-3 text-sm text-hooma-muted transition hover:bg-hooma-panel hover:text-hooma-text">
-            {label}
-          </Link>
-        ))}
-      </nav>
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 overflow-y-auto border-r border-hooma-text/10 bg-white px-4 pb-5 lg:block">
+      <div className="flex h-[72px] items-center gap-4 border-b border-hooma-text/10">
+        <BrandLogo className="w-12" />
+        <span className="text-sm font-semibold">მართვა</span>
+      </div>
+      <AdminNavigation items={visibleItems.map(([href,label])=>({href,label}))} />
     </aside>
   );
 }

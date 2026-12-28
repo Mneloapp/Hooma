@@ -34,6 +34,7 @@ function renderActualHero() {
     if (specifier === "next/link") return { __esModule: true, default: Link };
     if (specifier === "lucide-react") return new Proxy({}, { get: () => Icon });
     if (specifier === "@/components/LanguageProvider") return { useLanguage: () => ({ language: "ka" }) };
+    if (specifier === "@/data/catalog") return { getCategory: (slug) => ({ nameKa: slug, name: slug }) };
     if (specifier === "@/lib/seo") return { categoryPath: (slug) => `/shop/${slug}` };
     throw new Error(`Unexpected fixture import: ${specifier}`);
   };

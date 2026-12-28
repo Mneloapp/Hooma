@@ -41,6 +41,7 @@ export type Product = {
   shortDescription: string;
   shortDescriptionKa: string;
   longDescription: string;
+  longDescriptionKa?: string;
   heroImage: string;
   galleryImages: string[];
   videoUrl?: string;
@@ -115,7 +116,7 @@ const product = ({
   subcategorySlug,
   shortDescription,
   shortDescriptionKa,
-  longDescription: `${hoomaName} is a preview product concept prepared for the new Hooma catalog. Final specifications, source rights, print profile, and price must be approved in the admin panel before launch.`,
+  longDescription: "",
   heroImage: image,
   galleryImages: [image],
   variants: [
@@ -143,7 +144,7 @@ const product = ({
   price: null,
   pricePlaceholder,
   currency: "GEL",
-  deliveryEstimate: "3 სამუშაო დღე შეკვეთიდან მიწოდებამდე",
+  deliveryEstimate: "მომზადება 3 სამუშაო დღეში",
   leadTimeDays: 3,
   estimatedPrintHours: printHours,
   licenseStatus: "not_required",

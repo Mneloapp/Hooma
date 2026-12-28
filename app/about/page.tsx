@@ -1,24 +1,36 @@
-"use client";
+import Image from "next/image";
+import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/Button";
+import { LocalizedText } from "@/components/LocalizedText";
 
-import { SectionTitle } from "@/components/SectionTitle";
-import { useLanguage } from "@/components/LanguageProvider";
+export const metadata = { title: "ჩვენ შესახებ" };
 
 export default function AboutPage() {
-  const { language } = useLanguage();
-  const georgian = language === "ka";
   return (
-    <section className="mx-auto max-w-4xl px-4 py-20 sm:px-6 lg:px-8">
-      <SectionTitle eyebrow={georgian ? "Hooma-ს შესახებ" : "About Hooma"} title={georgian ? "სასარგებლო ნივთები, დამზადებული მაშინ, როცა ნამდვილად გჭირდება." : "Useful objects, made when you actually need them."} />
-      <div className="mt-10 space-y-6 text-lg leading-8 text-hooma-muted">
-        {(georgian ? [
-          "Hooma არის ქართული ონლაინ მაღაზია, რომელიც შერჩეულ ყოველდღიურ პროდუქტებს შეკვეთის შემდეგ ამზადებს.",
-          "ჩვენთვის წარმოების ტექნოლოგია კულისებში რჩება. მომხმარებელმა უნდა მიიღოს მკაფიო არჩევანი, სანდო ვადა, ხარისხიანი პროდუქტი და გამჭვირვალე ტრეკინგი.",
-          "კატალოგში პროდუქტი მხოლოდ მას შემდეგ გამოქვეყნდება, რაც დადასტურდება მისი წარმოების პროფილი და უსაფრთხო გამოყენება.",
-        ] : [
-          "Hooma is a Georgian online store that makes selected everyday products after an order is placed.",
-          "Production technology stays behind the scenes. Customers get a clear choice, a reliable timeline, a quality product, and transparent tracking.",
-          "A product is published in the catalog only after its production profile and safe use have been confirmed.",
-        ]).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+    <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-8 sm:px-6 lg:grid-cols-2 lg:gap-16 lg:px-8 lg:py-16">
+      <div className="relative aspect-[16/10] overflow-hidden rounded-xl lg:aspect-square">
+        <Image src="/homepage/hobbies-diy-category-hero.webp" alt="" fill priority
+          className="object-cover object-right" sizes="(min-width: 1024px) 50vw, 100vw" />
+      </div>
+      <div>
+        <p className="text-sm font-semibold text-hooma-accent">
+          <LocalizedText ka="Hooma-ს შესახებ" en="About Hooma" />
+        </p>
+        <h1 className="mt-3 text-3xl font-semibold leading-snug sm:text-4xl">
+          <LocalizedText ka="შენ ირჩევ. ჩვენ ვამზადებთ." en="You choose. We make it." />
+        </h1>
+        <div className="mt-5 space-y-4 leading-7 text-hooma-muted">
+          <p><LocalizedText
+            ka="სად დავდო პულტი, რომ აღარ დავკარგო? როგორ დავატიო ყველა სანელებელი ერთ თაროზე? Hooma-ში სწორედ ასეთი ყოველდღიური კითხვებით ვიწყებთ."
+            en="Where can I keep the remote so it stops disappearing? How can I fit all my spices on one shelf? At Hooma, we start with everyday questions like these." /></p>
+          <p><LocalizedText
+            ka="ჩვენი სახელოსნო თბილისშია. არჩეულ ნივთს შეკვეთის შემდეგ ვამზადებთ, ვამოწმებთ და კურიერს გადავცემთ. თუ სხვა ზომა ან ფორმა გჭირდება, მოგვწერე და გამოგვიგზავნე ფოტო ან ესკიზი."
+            en="We make each piece to order in Tbilisi and check it before handing it to a courier. If you need a different size or shape, send us a photo or a sketch." /></p>
+        </div>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Button href="/shop"><LocalizedText ka="კატალოგის ნახვა" en="Browse the catalog" /><ArrowRight className="ml-2" size={16} /></Button>
+          <Button variant="secondary" href="/account/custom-orders"><LocalizedText ka="ინდივიდუალური შეკვეთა" en="Custom order" /></Button>
+        </div>
       </div>
     </section>
   );

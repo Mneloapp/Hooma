@@ -6,7 +6,9 @@ import { useLanguage } from "@/components/LanguageProvider";
 
 export function PaymentResultAutoRefresh({
   settled,
+  reviewing = false,
 }: {
+  reviewing?: boolean;
   settled: boolean;
 }) {
   const router = useRouter();
@@ -38,7 +40,9 @@ export function PaymentResultAutoRefresh({
           : "Confirmation is taking longer than usual."}
       </p>
       <p className="mt-1">
-        {language === "ka"
+        {reviewing ? (language === "ka"
+          ? "ხელახლა ნუ გადაიხდი. მიმდინარე სტატუსი შენს შეკვეთებში ჩანს."
+          : "Please do not pay again. Track this payment in My Orders.") : language === "ka"
           ? "ხელახლა ნუ გადაიხდი. დატოვე ეს გვერდი გახსნილი და განაახლე სტატუსი; გადახდის დადასტურებამდე ან უსაფრთხოების შემოწმებაზე გადასვლამდე ჩანაწერი „ჩემ შეკვეთებში“ არ გამოჩნდება."
           : "Do not pay again. Keep this page open and refresh the status; it will not appear in My Orders until payment is confirmed or placed under security review."}
       </p>

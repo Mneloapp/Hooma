@@ -34,8 +34,8 @@ export function ProductRatingSummary({
         ) : <Star size={14} className={hasRatings ? "fill-amber-400 text-amber-400" : "text-hooma-text/25"} />}
         {ratingLabel}
       </span>
-      <span>{hasRatings ? `(${ratingCount})` : activeLanguage === "ka" ? "ჯერ შეფასება არ აქვს" : "No reviews yet"}</span>
-      <span className="inline-flex items-center gap-1.5"><ShoppingBag size={13} />{salesLabel}</span>
+      {hasRatings ? <span>({ratingCount})</span> : null}
+      {salesCount > 0 ? <span className="inline-flex items-center gap-1.5"><ShoppingBag size={13} />{salesLabel}</span> : null}
     </div>
   );
 }

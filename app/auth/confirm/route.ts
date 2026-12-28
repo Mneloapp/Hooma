@@ -20,8 +20,16 @@ export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const tokenHash = requestUrl.searchParams.get("token_hash");
   const type = requestUrl.searchParams.get("type");
-  const requestedNext = safeNextPath(requestUrl.searchParams.get("next"));
   const origin = trustedSiteOrigin();
+  let signupReturn: URL | undefined;
+  try {
+    signupReturn = new URL(requestUrl.searchParams.get("return_to") || "", origin);
+  } catch {
+    // A malformed optional return address must not invalidate an email token.
+  }
+  const checkout = signupReturn?.origin === new URL(origin).origin
+    && signupReturn.pathname === "/auth/callback" && signupReturn.searchParams.get("next") === "/checkout";
+  const requestedNext = checkout ? "/checkout" : safeNextPath(requestUrl.searchParams.get("next"));
   const supabase = await createClient();
   const confirmationError = new URL("/login?error=confirmation", origin);
 

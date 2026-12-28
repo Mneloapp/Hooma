@@ -39,6 +39,14 @@ test("product discovery is not swallowed by broad FAQ words", () => {
   assert.equal(getDirectStorefrontAnswer("გასაღების რგოლი მინდა", "ka"), null);
 });
 
+test("missing payment confirmation never encourages a second charge",()=>{
+  for(const [question,language] of [["თანხა ჩამომეჭრა, მაგრამ შეკვეთა არ ჩანს","ka"],["I was charged twice","en"]]) {
+    const reply=getDirectStorefrontAnswer(question,language);
+    assert.deepEqual(reply.actions,["orders","contact"]);
+    assert.match(reply.answer,/ხელახლა ნუ გადაიხდი|do not pay again/);
+  }
+});
+
 test("known operational questions remain deterministic", () => {
   assert.match(
     getDirectStorefrontAnswer("როგორ შევუკვეთო?", "ka")?.answer ?? "",

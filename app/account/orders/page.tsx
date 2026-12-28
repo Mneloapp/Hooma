@@ -69,6 +69,7 @@ type BogPaymentAttempt = { order_id: string };
 const stages = [
   { key: "payment_confirmed", ka: "გადახდილია", en: "Paid" },
   { key: "order_received", ka: "შეკვეთა მიღებულია", en: "Order received" },
+  { key: "production_queued", ka: "დადასტურებულია", en: "Confirmed" },
   { key: "production_started", ka: "წარმოება დაწყებულია", en: "Production started" },
   { key: "quality_check", ka: "ხარისხის შემოწმება", en: "Quality check" },
   { key: "ready_for_delivery", ka: "მზადაა საკურიეროსთვის", en: "Ready for courier" },
@@ -86,27 +87,27 @@ const eventLabelsEn: Record<string, string> = {
 
 const stageByStatus: Record<string, number> = {
   order_received: 1,
-  confirmed: 1,
+  confirmed: 2,
   production_queued: 2,
-  production_started: 2,
-  in_production: 2,
-  quality_check: 3,
-  ready_for_delivery: 4,
-  out_for_delivery: 5,
-  delivered: 6,
+  production_started: 3,
+  in_production: 3,
+  quality_check: 4,
+  ready_for_delivery: 5,
+  out_for_delivery: 6,
+  delivered: 7,
 };
 
 const stageByEvent: Record<string, number> = {
   payment_confirmed: 0,
   order_received: 1,
-  confirmed: 1,
+  confirmed: 2,
   production_queued: 2,
-  production_started: 2,
-  in_production: 2,
-  quality_check: 3,
-  ready_for_delivery: 4,
-  out_for_delivery: 5,
-  delivered: 6,
+  production_started: 3,
+  in_production: 3,
+  quality_check: 4,
+  ready_for_delivery: 5,
+  out_for_delivery: 6,
+  delivered: 7,
 };
 
 type StageState = "completed" | "current" | "delivered" | "upcoming" | "waiting" | "review" | "failed" | "refunded";
@@ -192,6 +193,16 @@ export default async function AccountOrdersPage() {
     ])
     : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
 
+  const itemOrders = new Map<string,string>((itemRows ?? []).map((item:OrderItem) => [item.id,item.order_id]));
+  const started = new Set<string>();
+  if (admin && itemOrders.size) {
+    const { data } = await admin.from("print_jobs").select("order_item_id").in("order_item_id", [...itemOrders.keys()]).not("started_at","is",null);
+    for (const job of data ?? []) {
+      const ownedOrder = itemOrders.get(job.order_item_id);
+      if (ownedOrder) started.add(ownedOrder);
+    }
+  }
+
   const itemsByOrder = new Map<string, OrderItem[]>();
   for (const item of (itemRows ?? []) as OrderItem[]) itemsByOrder.set(item.order_id, [...(itemsByOrder.get(item.order_id) ?? []), item]);
   const eventsByOrder = new Map<string, OrderEvent[]>();
@@ -228,7 +239,8 @@ export default async function AccountOrdersPage() {
         const reviewRequired = order.payment_status === "review_required";
         const refunded = order.payment_status === "refunded";
         const paymentFailed = order.payment_status === "failed";
-        const currentStage = paymentReady || operationalRefundHold ? (stageByStatus[order.fulfillment_status] ?? 1) : 0;
+        const awaitingStart = order.fulfillment_status === "in_production" && !started.has(order.id) && !events.some(event => event.event_type === "in_production");
+        const currentStage = paymentReady || operationalRefundHold ? (stageByStatus[awaitingStart ? "production_queued" : order.fulfillment_status] ?? 1) : 0;
         const reachedBeforeCancellation = paymentReady
           ? events.reduce((highest, event) => Math.max(highest, stageByEvent[event.event_type] ?? -1), 1)
           : -1;
@@ -296,7 +308,7 @@ export default async function AccountOrdersPage() {
           return "upcoming";
         };
         return (
-          <article key={order.id} className="overflow-hidden rounded-[2rem] border border-hooma-text/10 bg-white/75 shadow-soft">
+          <article key={order.id} id={"order-"+order.id} className="scroll-mt-36 overflow-hidden rounded-lg border border-hooma-text/10 bg-white/75 shadow-soft">
             <div className="flex flex-col justify-between gap-4 border-b border-hooma-text/10 p-5 sm:flex-row sm:items-start lg:p-6">
               <div><p className="text-xs font-semibold text-hooma-accent">#{order.tracking_code ?? order.id.slice(0, 8).toUpperCase()}</p><h2 className="mt-2 text-2xl font-semibold"><LocalizedText
                 ka={operationalRefundHold ? "თანხის დაბრუნებას ოპერაციული შემოწმება სჭირდება" : refundProcessing ? "შეკვეთა გაუქმებულია · დაბრუნება მუშავდება" : refundReview ? "შეკვეთა გაუქმებულია · საჭიროა მხარდაჭერა" : refundComplete ? "შეკვეთა გაუქმებულია · თანხა დაბრუნებულია" : cancelled ? "შეკვეთა გაუქმებულია" : !paymentReady ? paymentTitle[0] : currentStageLabel.ka}
@@ -318,7 +330,7 @@ export default async function AccountOrdersPage() {
             </div>
 
             <div className="border-b border-hooma-text/10 bg-hooma-background/65 p-5 lg:p-6">
-              <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4 xl:grid-cols-7" role="list" aria-label="Order progress">
+              <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4 xl:grid-cols-8" role="list" aria-label="Order progress">
                 {stages.map((stage, index) => {
                     const state = stageState(index);
                     const styles = stageStyles[state];
@@ -397,7 +409,7 @@ export default async function AccountOrdersPage() {
                 <h3 className="font-semibold"><LocalizedText ka="სტატუსის ისტორია" en="Status history" /></h3>
                 <ol className="mt-3 space-y-3">
                   {events.slice().reverse().map((event) => (
-                    <li key={event.id} className="border-l-2 border-hooma-accent/35 pl-3"><p className="text-sm font-medium"><LocalizedText ka={event.customer_label_ka} en={eventLabelsEn[event.event_type] ?? "Order updated"} /></p><time className="mt-1 block text-xs text-hooma-muted">{dateFormat.format(new Date(event.created_at))}</time></li>
+                    <li key={event.id} className="border-l-2 border-hooma-accent/35 pl-3"><p className="text-sm font-medium"><LocalizedText ka={event.event_type === "production_started" ? "შეკვეთა დადასტურებულია" : event.customer_label_ka} en={event.event_type === "production_started" ? "Order confirmed" : eventLabelsEn[event.event_type] ?? "Order updated"} /></p><time className="mt-1 block text-xs text-hooma-muted">{dateFormat.format(new Date(event.created_at))}</time></li>
                   ))}
                   {!events.length ? <li className="text-sm text-hooma-muted"><LocalizedText ka={paymentReady ? "შეკვეთა მიღებულია." : "გადახდის შედეგს ველოდებით."} en={paymentReady ? "Order received." : "Waiting for the payment result."} /></li> : null}
                 </ol>

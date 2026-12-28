@@ -13,7 +13,7 @@ export function ContactSupportPage({ enabled }: { enabled: boolean }) {
 
   return (
     <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
-      <SectionTitle
+      <SectionTitle as="h1"
         eyebrow={georgian ? "დახმარება და მხარდაჭერა" : "Help and support"}
         title={georgian ? "როგორ შეგვიძლია დაგეხმაროთ?" : "How can we help?"}
         copy={georgian
@@ -25,7 +25,7 @@ export function ContactSupportPage({ enabled }: { enabled: boolean }) {
         <ContactForm enabled={enabled} />
 
         <aside className="space-y-5">
-          <div className="rounded-[2rem] border border-hooma-text/10 bg-hooma-panel/75 p-6">
+          <div className="rounded-xl border border-hooma-text/10 bg-hooma-panel/75 p-6">
             <Mail size={24} className="text-hooma-accent" aria-hidden="true" />
             <h2 className="mt-4 text-xl font-semibold">{georgian ? "ელფოსტით დაკავშირება" : "Contact by email"}</h2>
             <p className="mt-3 text-sm leading-6 text-hooma-muted">
@@ -38,7 +38,7 @@ export function ContactSupportPage({ enabled }: { enabled: boolean }) {
             </a>
           </div>
 
-          <div className="rounded-[2rem] border border-hooma-text/10 bg-white/75 p-6 shadow-sm">
+          <div className="rounded-xl border border-hooma-text/10 bg-white/75 p-6 shadow-sm">
             <Boxes size={24} className="text-hooma-accent" aria-hidden="true" />
             <h2 className="mt-4 text-xl font-semibold">
               {georgian ? "ინდივიდუალური დეტალის დამზადება გჭირდება?" : "Need a custom part made?"}
@@ -53,7 +53,7 @@ export function ContactSupportPage({ enabled }: { enabled: boolean }) {
             </Button>
           </div>
 
-          <div className="rounded-[2rem] border border-emerald-200 bg-emerald-50/80 p-6 text-emerald-950">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-6 text-emerald-950">
             <ShieldCheck size={24} aria-hidden="true" />
             <h2 className="mt-4 text-lg font-semibold">{georgian ? "უსაფრთხო კომუნიკაცია" : "Secure communication"}</h2>
             <p className="mt-3 text-sm leading-6">

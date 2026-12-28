@@ -574,6 +574,7 @@ test("account orders shows an accessible colored payment and fulfillment timelin
   for (const key of [
     "payment_confirmed",
     "order_received",
+    "production_queued",
     "production_started",
     "quality_check",
     "ready_for_delivery",
@@ -585,11 +586,11 @@ test("account orders shows an accessible colored payment and fulfillment timelin
 
   assert.match(page, /order_received:\s*1/);
   assert.match(page, /production_queued:\s*2/);
-  assert.match(page, /in_production:\s*2/);
-  assert.match(page, /quality_check:\s*3/);
-  assert.match(page, /ready_for_delivery:\s*4/);
-  assert.match(page, /out_for_delivery:\s*5/);
-  assert.match(page, /delivered:\s*6/);
+  assert.match(page, /in_production:\s*3/);
+  assert.match(page, /quality_check:\s*4/);
+  assert.match(page, /ready_for_delivery:\s*5/);
+  assert.match(page, /out_for_delivery:\s*6/);
+  assert.match(page, /delivered:\s*7/);
   assert.match(page, /border-emerald-200 bg-emerald-50/);
   assert.match(page, /border-sky-400 bg-sky-50[\s\S]*font-bold text-sky-950/);
   assert.match(page, /payment_status === ["']paid["'][\s\S]*border-emerald-200 bg-emerald-50 text-emerald-900/);

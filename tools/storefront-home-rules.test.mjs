@@ -79,7 +79,8 @@ test("homepage moves the printer-technology category to the final category posit
 
 test("homepage opens with a scrollable poster for every catalog category", () => {
   assert.match(homeClient, /<HomeCategoryHero \/>/);
-  assert.match(homeClient, /-mt-8[\s\S]{0,80}sm:-mt-12/);
+  assert.match(homeClient, /id="browse-categories"/);
+  assert.match(homeClient, /<HomeProductShelf showPrice title=/);
   assert.ok(homeClient.indexOf("<HomeCategoryHero />") < homeClient.indexOf('max-w-[1480px]'));
   assert.doesNotMatch(homeClient, /დამზადებულია თბილისში|შემოწმებული ოპერატორის მიერ/);
   assert.doesNotMatch(homeClient, /\[Clock3/);
@@ -109,9 +110,8 @@ test("homepage opens with a scrollable poster for every catalog category", () =>
   assert.match(homeCategoryHero, /aria-label=\{title\}/);
   assert.match(homeCategoryHero, /alt=""/);
   assert.match(homeCategoryHero, /focus-visible:ring-2/);
-  assert.match(homeCategoryHero, /h-\[380px\]/);
-  assert.match(homeCategoryHero, /xl:object-contain xl:object-right/);
-  assert.match(homeCategoryHero, /via-\[#0d1929\]\/80[\s\S]{0,100}sm:via-\[#0d1929\]\/75/);
+  assert.match(homeCategoryHero, /poster-shade/);
+  assert.match(homeCategoryHero, /object-cover/);
   assert.match(homeCategoryHero, /snap-x snap-mandatory overflow-x-auto/);
   assert.doesNotMatch(homeCategoryHero, /scroll-smooth/);
   assert.match(homeCategoryHero, /w-full shrink-0 snap-center/);
@@ -127,7 +127,7 @@ test("homepage opens with a scrollable poster for every catalog category", () =>
   assert.match(homeCategoryHero, /ResizeObserver/);
   assert.match(homeCategoryHero, /observer\.disconnect\(\)/);
   assert.match(homeCategoryHero, /activeIndexRef\.current \* nextWidth/);
-  assert.match(homeCategoryHero, /hidden size-11[\s\S]{0,160}sm:inline-flex/);
+  assert.match(homeCategoryHero, /Shop collection/);
   const scrollToPosterSource = homeCategoryHero.slice(
     homeCategoryHero.indexOf("const scrollToPoster"),
     homeCategoryHero.indexOf("const moveByPoster"),
@@ -145,7 +145,7 @@ test("homepage opens with a scrollable poster for every catalog category", () =>
   }
 });
 
-test("homepage category cards are dense and omit price while Daily Deals keeps it", () => {
+test("category shelves and Daily Deals show prices on compact cards", () => {
   assert.match(homeProductShelf, /w-\[calc\(\(100%_-_12px\)\/2\)\]/);
   assert.match(homeProductShelf, /sm:w-\[calc\(\(100%_-_32px\)\/3\)\]/);
   assert.match(homeProductShelf, /lg:w-\[calc\(\(100%_-_48px\)\/4\)\]/);
@@ -165,8 +165,8 @@ test("homepage category cards are dense and omit price while Daily Deals keeps i
 
 test("custom-order CTA follows Daily Deals on the homepage", () => {
   const dailyDealsIndex = homeClient.indexOf('title={georgian ? "დღის შეთავაზებები" : "Daily deals"}');
-  const customOrderIndex = homeClient.indexOf('"ვერ იპოვე საჭირო დეტალი? დაგიმზადებთ."');
+  const customOrderIndex = homeClient.indexOf('"სხვა ზომა ან ფორმა გჭირდება?"');
   assert.ok(dailyDealsIndex >= 0);
   assert.ok(customOrderIndex > dailyDealsIndex);
-  assert.equal(homeClient.match(/ვერ იპოვე საჭირო დეტალი\? დაგიმზადებთ\./g)?.length, 1);
+  assert.equal(homeClient.match(/სხვა ზომა ან ფორმა გჭირდება\?/g)?.length, 1);
 });

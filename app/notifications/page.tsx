@@ -38,7 +38,7 @@ export default async function NotificationsPage() {
   const backHref = profile.role === "customer" ? "/account/orders" : "/admin/orders";
 
   return (
-    <main className="min-h-screen bg-[#fff8f3] px-4 py-10 sm:px-6">
+    <div className="min-h-screen bg-[#fff8f3] px-4 py-10 sm:px-6">
       <section className="mx-auto max-w-3xl">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -136,6 +136,6 @@ export default async function NotificationsPage() {
           </div>
         )}
       </section>
-    </main>
+    </div>
   );
 }

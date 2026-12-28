@@ -1,51 +1,60 @@
-import { BadgePercent, CalendarDays, Clock3, ShieldCheck } from "lucide-react";
-import { ProductCard } from "@/components/ProductCard";
+import { BadgePercent, Clock3 } from "lucide-react";
+import { RefreshButton } from "@/components/RetryPage";
+import { Button } from "@/components/Button";
+import { ProductGrid } from "@/components/ProductGrid";
 import { getDailyDeals } from "@/lib/daily-deals";
 import { applyProductCardDeal } from "@/lib/product-card";
 import { getStorefrontProductCardsByIds } from "@/lib/storefront-catalog";
 import { LocalizedText } from "@/components/LocalizedText";
 
+export const metadata = { title: "დღის შეთავაზებები" };
 export const dynamic = "force-dynamic";
 
 export default async function DailyDealsPage() {
-  const { date, deals, isPreview, discountPercent } = await getDailyDeals();
+  const { deals, isPreview } = await getDailyDeals();
   const dealByProductId = new Map(deals.map((deal) => [deal.productId, deal]));
   const dealCards = await getStorefrontProductCardsByIds(deals.map((deal) => deal.productId));
   const dealProducts = dealCards.map((product) => applyProductCardDeal(product, dealByProductId.get(product.id)));
 
+  const unavailable = isPreview || (deals.length > 0 && !dealProducts.length);
   return (
-    <main className="bg-hooma-panel/60 pb-16">
-      <section className="bg-hooma-text text-white">
-        <div className="mx-auto max-w-[1480px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-          <div className="flex items-center gap-2 text-hooma-secondary"><BadgePercent size={20} /><p className="text-xs font-semibold uppercase tracking-[0.2em]"><LocalizedText ka="Hooma-ს დღის შეთავაზებები" en="Hooma daily deals" /></p></div>
-          <h1 className="mt-4 max-w-4xl text-4xl font-semibold tracking-tight sm:text-5xl"><LocalizedText ka={`დღის 50 განსხვავებული პროდუქტი −${discountPercent}%-ად`} en={`50 different products at ${discountPercent}% off today`} /></h1>
-          <p className="mt-4 max-w-3xl text-sm leading-7 text-white/65"><LocalizedText ka="შერჩევა თბილისის დროით ყოველ დღე ახლდება. სისტემა პირველ რიგში აჩვენებს პროდუქტებს, რომლებიც მიმდინარე როტაციაში ჯერ არ ყოფილა." en="The selection refreshes daily on Tbilisi time. Products that have not appeared in the current rotation are prioritized." /></p>
-          <div className="mt-7 flex flex-wrap gap-3 text-xs">
-            <span className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2"><CalendarDays size={15} />{date}</span>
-            <span className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2"><ShieldCheck size={15} /><LocalizedText ka="ფასი სერვერზე მოწმდება" en="Price verified on server" /></span>
-            <span className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2"><Clock3 size={15} /><LocalizedText ka="იცვლება 00:00-ზე" en="Changes at 00:00" /></span>
-          </div>
+    <section className="mx-auto min-h-[55vh] max-w-[1480px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hooma-text/15 pb-6">
+        <div>
+          <p className="flex items-center gap-2 text-sm font-medium text-hooma-accent">
+            <BadgePercent size={18} aria-hidden /> Hooma
+          </p>
+          <h1 className="mt-2 text-2xl font-semibold sm:text-4xl">
+            <LocalizedText ka="დღის შეთავაზებები" en="Daily deals" />
+          </h1>
         </div>
-      </section>
-
-      <div className="mx-auto max-w-[1480px] px-4 py-8 sm:px-6 lg:px-8">
-        {isPreview ? (
-          <div className="mb-6 rounded-2xl border border-amber-300/50 bg-amber-50 px-5 py-4 text-sm leading-6 text-amber-950">
-            <LocalizedText ka="დღის შეთავაზებების რეალური კატალოგი ამჟამად მიუწვდომელია. გვერდი ავტომატურად განახლდება კავშირის აღდგენის შემდეგ." en="The live daily-deals catalog is currently unavailable. This page will update automatically after the connection is restored." />
-          </div>
-        ) : null}
-
-        <div className="mb-5 flex items-end justify-between gap-4">
-          <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-hooma-accent"><LocalizedText ka="დღეს ხელმისაწვდომია" en="Available today" /></p><h2 className="mt-2 text-2xl font-semibold"><LocalizedText ka={`${dealProducts.length} პროდუქტი`} en={`${dealProducts.length} products`} /></h2></div>
-          <p className="text-right text-xs leading-5 text-hooma-muted"><LocalizedText ka={<>შეთავაზება მოქმედებს მხოლოდ<br />მიმდინარე დღის დასრულებამდე</>} en={<>Offer valid only until<br />the end of today</>} /></p>
-        </div>
-
-        {dealProducts.length ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {dealProducts.map((product) => <ProductCard key={product.id} product={product} />)}
-          </div>
-        ) : <div className="rounded-2xl bg-white p-8 text-center text-hooma-muted"><LocalizedText ka="დღევანდელი შეთავაზებები მზადდება." en="Today’s deals are being prepared." /></div>}
+        {dealProducts.length > 0 && (
+          <p className="flex items-center gap-2 text-sm text-hooma-muted">
+            <Clock3 size={16} aria-hidden />
+            <LocalizedText ka="დღეს, თბილისის დროით 23:59-მდე" en="Until 23:59 today, Tbilisi time" />
+          </p>
+        )}
       </div>
-    </main>
+      {dealProducts.length ? (
+        <>
+          <p className="my-5 text-sm font-medium">
+            <LocalizedText ka={dealProducts.length + " ნივთი"} en={dealProducts.length + (dealProducts.length === 1 ? " item" : " items")} />
+          </p>
+          <ProductGrid products={dealProducts} />
+        </>
+      ) : (
+        <div className="mx-auto max-w-lg py-16 text-center">
+          <p role="status" className="text-lg font-medium">
+            {unavailable
+              ? <LocalizedText ka="შეთავაზებები დროებით ვერ ჩაიტვირთა." en="We couldn’t load the deals right now." />
+              : <LocalizedText ka="დღეს აქტიური შეთავაზება არ გვაქვს." en="There are no active deals today." />}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            {unavailable && <RefreshButton />}
+            <Button href="/shop"><LocalizedText ka="კატალოგის ნახვა" en="Browse the catalog" /></Button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

@@ -1,5 +1,7 @@
+import { localPreview } from "@/lib/storefront-catalog";
 import type { Metadata } from "next";
 import "./globals.css";
+import { LocalizedText } from "@/components/LocalizedText";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { CartProvider } from "@/components/CartContext";
@@ -47,8 +49,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="font-sans antialiased">
         <LanguageProvider>
           <CartProvider>
+            {localPreview() && <div className="bg-hooma-text px-3 py-1 text-center text-xs text-white">სატესტო კატალოგი · შეკვეთები გამორთულია</div>}
+            <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-white focus:p-4">
+              <LocalizedText ka="შინაარსზე გადასვლა" en="Skip to content" />
+            </a>
             <Header />
-            <main>{children}</main>
+            <main id="content">{children}</main>
             <Footer />
             <CartDrawer />
             <HoomaAssistant />

@@ -45,13 +45,13 @@ export default function NotificationBell({ georgian }: { georgian: boolean }) {
   return (
     <Link
       aria-label={georgian ? "შეტყობინებები" : "Notifications"}
-      className="relative grid h-10 w-10 place-items-center rounded-full text-white/90 transition hover:bg-white/10 hover:text-white"
+      className="relative grid h-10 w-10 place-items-center rounded-full text-hooma-text transition hover:bg-hooma-panel"
       href="/notifications"
       title={georgian ? "შეტყობინებები" : "Notifications"}
     >
       <Bell className="h-5 w-5" />
       {unreadCount > 0 ? (
-        <span className="absolute right-0 top-0 min-w-4 rounded-full bg-orange-500 px-1 text-center text-[10px] font-black leading-4 text-white ring-2 ring-[#203552]">
+        <span className="absolute right-0 top-0 min-w-4 rounded-full bg-hooma-accent px-1 text-center text-[10px] font-black leading-4 text-white ring-2 ring-white">
           {unreadCount > 99 ? "99+" : unreadCount}
         </span>
       ) : null}
