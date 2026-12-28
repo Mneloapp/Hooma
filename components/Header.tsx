@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, MapPin, Menu, Package, ShoppingCart, UserRound, X } from "lucide-react";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { catalogCategories } from "@/data/catalog";
 import { useCart } from "./CartContext";
 import { BrandLogo } from "./BrandLogo";
@@ -35,6 +35,8 @@ export function Header() {
   const { language } = useLanguage();
   const georgian = language === "ka";
   const pathname = usePathname();
+  const headerRef = useRef<HTMLElement>(null);
+  const previousPath = useRef(pathname);
   const menuRef = useRef<HTMLDialogElement>(null);
   const locationRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
@@ -78,6 +80,16 @@ export function Header() {
     return () => dialog.close();
   }, [open, locationOpen]);
 
+  useLayoutEffect(() => {
+    const enteredProduct = previousPath.current !== pathname && pathname.startsWith("/product/");
+    previousPath.current = pathname;
+    if (!enteredProduct || window.location.hash || !headerRef.current) return;
+    // The router can retain a small offset when the next page starts behind the sticky header.
+    if (window.scrollY > 0 && window.scrollY <= headerRef.current.offsetHeight) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [pathname]);
+
   useEffect(() => {
     setOpen(false);
     setLocationOpen(false);
@@ -95,7 +107,7 @@ export function Header() {
   if (pathname.startsWith("/admin")) return null;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-hooma-text/10 bg-white">
+    <header ref={headerRef} className="sticky top-0 z-40 border-b border-hooma-text/10 bg-white">
       <div className="bg-white text-hooma-text">
         <div className="mx-auto flex max-w-[1480px] flex-wrap items-center gap-x-1 gap-y-1 px-2 pb-2 pt-1 min-[360px]:px-3 sm:gap-x-3 sm:px-6 md:min-h-[68px] md:flex-nowrap md:py-2 lg:gap-x-4 lg:px-8">
           <button type="button" aria-label={georgian ? "მენიუ და კატეგორიები" : "Menu and categories"}
