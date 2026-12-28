@@ -241,6 +241,14 @@ export async function bulkPublishCatalogProductsAction(
   _state: BulkPublicationState,
   formData: FormData,
 ): Promise<BulkPublicationState> {
+  return publishSelection(formData, false);
+}
+
+export async function publishVerifiedAction(formData: FormData) {
+  return publishSelection(formData, true);
+}
+
+async function publishSelection(formData: FormData, verifiedOnly: boolean): Promise<BulkPublicationState> {
   const profile = await requirePermission("catalog.manage");
   const admin = createAdminClient() as any;
   if (!profile || !admin || !publicationRoles.includes(profile.role)) {
@@ -259,14 +267,31 @@ export async function bulkPublishCatalogProductsAction(
   for (let offset = 0; offset < requestedIds.length; offset += 100) {
     const { data: rows, error: readError } = await admin
       .from("products")
-      .select("id,status,name_ka,hooma_name,catalog_audit_applied_at")
+      .select("id,status,name_ka,hooma_name,catalog_audit_applied_at,updated_at")
       .in("id", requestedIds.slice(offset, offset + 100));
     if (readError) return { ok: false, completed: true, message: "მონიშნული პროდუქტების წაკითხვა ვერ მოხერხდა." };
-    products.push(...((rows ?? []) as typeof products));
+    if (verifiedOnly) {
+      const { data: logs, error } = await admin.from("audit_log")
+        .select("entity_id,metadata").eq("action", "draft_gallery_copy_review_v1")
+        .in("entity_id", requestedIds.slice(offset, offset + 100));
+      if (error) return { ok: false, message: "გადამოწმების ჩანაწერები ვერ ჩაიტვირთა." };
+      const reviewed = new Set(logs.map((log: {entity_id:string; metadata:{revision?:string}}) =>
+        log.entity_id + ":" + log.metadata?.revision));
+      for (const row of rows) {
+        if (row.updated_at && formData.get("revision:" + row.id) === row.updated_at &&
+            reviewed.has(row.id + ":" + row.updated_at)) products.push(row);
+      }
+    } else {
+      products.push(...((rows ?? []) as typeof products));
+    }
   }
   const names = new Map(products.map((product) => [product.id, product.name_ka || product.hooma_name || product.id]));
   const draftIds = products.filter((product) => product.status === "draft" && product.catalog_audit_applied_at).map((product) => product.id);
   const skippedCount = requestedIds.length - draftIds.length;
+  if (verifiedOnly && skippedCount) {
+    revalidatePath("/admin/audited-products/verified");
+    return { ok: false, message: "სია შეიცვალა. ამ ჯგუფიდან არაფერი გამოქვეყნდა. განაახლე სია და ხელახლა მონიშნე." };
+  }
   if (!draftIds.length) {
     return {
       ok: true,
@@ -298,6 +323,7 @@ export async function bulkPublishCatalogProductsAction(
     message: publicationError(String(failure.error ?? "")),
   }));
   const publishedCount = Number(result.published_count ?? Math.max(0, draftIds.length - failures.length));
+  revalidatePath("/admin/audited-products/verified");
 
   revalidatePath("/");
   revalidatePath("/shop");
