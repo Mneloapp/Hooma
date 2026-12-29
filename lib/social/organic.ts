@@ -94,25 +94,59 @@ async function collection(slug:string,channel:Channel):Promise<Pick|null>{
   return {card:{...data,slug,product_id:"collection-"+slug,name_ka:item[1],hero_image:"collection/"+slug},
     collection:true,creator:"",caption:collectionCopy(slug,channel)};
 }
+// Storefront sales_count counts paid, non-test, non-cancelled units, not ad conversions.
+// Keep order identities outside this worker and preserve rotating tie-breaks.
+function buyerDemand(rows:ReadonlyArray<{product_id:string;category_slug:string;sales_count:number}>){
+  const products=new Map<string,number>();
+  const categories=new Map<string,number>();
+  for(const row of rows){
+    const units=Number(row.sales_count);
+    if(!Number.isSafeInteger(units)||units<1||products.has(row.product_id))continue;
+    products.set(row.product_id,units);
+    categories.set(row.category_slug,(categories.get(row.category_slug)??0)+units);
+  }
+  return {products,categories};
+}
+
+function scheduledCollections(channel:Channel,date:string){
+  const seen=new Set<string>();
+  if(channel!=="facebook")return seen;
+  // These three posts were scheduled in Meta Planner outside the worker's ledger.
+  for(const [posted,slug] of [["2026-12-29","household"],["2026-12-30","hobbies-diy"],["2026-12-31","art"]]){
+    const age=Date.parse(date)-Date.parse(posted);
+    if(age>=0&&age<=30*dayMs)seen.add(slug);
+  }
+  return seen;
+}
+
 export async function choose(date:string,channel:Channel,events:Event[],stats:Stats={}){
   const client=db();
   const words=["სანიშნე","გასაღებ","კაბელ","სადენ","საკალმე","ფანქრ","სამკაულ","ყურსასმენ","ქოთან","ლარნაკ","საყვავილე","სადგამ","დამჭერ","ორგანაიზერ","სასაპნ","სალფეთქ","ვაზა"];
-  const [catalog,featured,legacy]=await Promise.all([
+  const [catalog,featured,legacy,bestsellers]=await Promise.all([
     client.from("storefront_product_cards").select(columns).or(words.map(w=>"name_ka.ilike.*"+w+"*").join(","))
       .gt("price",0).order("storefront_published_at",{ascending:false}).order("product_id").limit(250),
     client.from("storefront_product_cards").select(columns).in("slug",Object.values(editorialDates)),
     client.from("social_publish_jobs").select("product_id,state,scheduled_at").eq("provider",channel)
-      .gte("scheduled_at",new Date(Date.now()-30*dayMs).toISOString()).neq("state","cancelled").limit(200)
+      .gte("scheduled_at",new Date(Date.now()-30*dayMs).toISOString()).neq("state","cancelled").limit(200),
+    client.from("storefront_product_cards").select("product_id,slug,name_ka,category_slug,hero_image,price,sales_count")
+      .gt("sales_count",0).gt("price",0).order("sales_count",{ascending:false})
+      .order("popularity_score",{ascending:false}).order("product_id").limit(80),
   ]);
   if(catalog.error||legacy.error||featured.error) throw new Error("CATALOG");
   if(legacy.data.some(j=>localSlot(new Date(j.scheduled_at)).date===date)
     || (channel==="facebook" && ["2026-12-29","2026-12-30","2026-12-31"].includes(date))){stats.reserved=1;return null;}
   const omitted=new Set<string>([...events.filter(e=>e.status!=="blocked"&&e.date!==date).map(e=>e.product),...legacy.data.map(j=>j.product_id)]);
-  const cards=Array.from(new Map([...catalog.data,...featured.data].map(c=>[c.product_id,c])).values());
+  const sold=bestsellers.error?[]:bestsellers.data??[];
+  const demand=buyerDemand(sold);
+  const cards=Array.from(new Map([...catalog.data,...featured.data,...sold].map(c=>[c.product_id,c])).values());
   stats.cards=cards.length;
   stats.images=cards.filter(c=>validImage(c.hero_image,supabaseUrl)).length;
   const candidates=rank(cards.filter(c=>suitable(c,supabaseUrl)),date,omitted);
   stats.candidates=candidates.length;
+  // On every third day retain the existing new-product rotation.
+  if(Number(date.slice(-2))%3!==0){
+    candidates.sort((a,b)=>(demand.products.get(b.product_id)??0)-(demand.products.get(a.product_id)??0));
+  }
   const priority=editorialDates[date];
   if(priority)candidates.sort((a,b)=>Number(b.slug===priority)-Number(a.slug===priority));
   const consent=await campaign(true);
@@ -133,9 +167,11 @@ export async function choose(date:string,channel:Channel,events:Event[],stats:St
   const last=events.find(e=>e.status!=="blocked"&&e.product.startsWith("collection-"));
   if(last&&last.date!==date&&Date.parse(date)-Date.parse(last.date)<7*dayMs)return null;
   const ordered=collections.map((_,i)=>collections[(i+Math.floor(Date.parse(date)/(7*dayMs)))%collections.length]);
+  ordered.sort((a,b)=>(demand.categories.get(b[0])??0)-(demand.categories.get(a[0])??0));
+  const planned=scheduledCollections(channel,date);
   if(date==="2026-12-29")ordered.sort((a,b)=>Number(b[0]==="household")-Number(a[0]==="household"));
   for(const [slug] of ordered){
-    if(!omitted.has("collection-"+slug)){
+    if(!planned.has(slug)&&!omitted.has("collection-"+slug)){
       const result=await collection(slug,channel);
       if(result)return result;
     }
