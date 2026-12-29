@@ -186,7 +186,17 @@ export default async function AdminOrdersPage() {
 
   const paidIncoming = orders.filter(o => !o.test_mode && o.payment_status === "paid"
     && ["order_received", "confirmed"].includes(o.fulfillment_status)).map(o => o.id);
-  const replayed = admin ? await replayedOrderIds(admin, paidIncoming) : null;
+  const incomingIds = orders.filter(o => !o.test_mode && ["paid", "review_required"].includes(o.payment_status)
+    && ["order_received", "confirmed"].includes(o.fulfillment_status)).map(o => o.id);
+  const [replayed, reports] = admin && incomingIds.length ? await Promise.all([
+    replayedOrderIds(admin, incomingIds),
+    admin.from("order_events").select("order_id,details").in("order_id", incomingIds)
+      .eq("event_type", "prior_delivery_reported").eq("is_customer_visible", false),
+  ]) : [new Set<string>(), { data: [] }];
+  const reportDates = new Map<string, string>();
+  for (const row of reports.data ?? []) {
+    if (typeof row.details?.delivered_on === "string") reportDates.set(row.order_id, row.details.delivered_on);
+  }
   const cards: OperationsKanbanCard[] = orders.map((order) => {
     const customer = order.customer_id ? customers.get(order.customer_id) : null;
     const orderItems = itemsByOrder.get(order.id) ?? [];
@@ -216,7 +226,10 @@ export default async function AdminOrdersPage() {
       cancellationStatus,
       operationalRefundHold,
       replayReview: paidIncoming.includes(order.id) && (!replayed || replayed.has(order.id)),
-      canConfirmUnfulfilled: Boolean(replayed && profile?.role === "owner"),
+      canConfirmUnfulfilled: Boolean(replayed && !reports.error && !reportDates.has(order.id) && profile?.role === "owner"),
+      priorDate: reportDates.get(order.id) ?? null,
+      canReportDelivery: Boolean(profile?.role === "owner" && !reports.error && replayed?.has(order.id)
+        && order.fulfillment_status === "order_received" && order.tracking_code && !cancellationStatus && !orderJobs.length),
       refundAmount: Number(cancellation?.refund_amount ?? order.total ?? 0),
       canReconcile: !order.test_mode
         && order.payment_status !== "refunded"
@@ -239,7 +252,7 @@ export default async function AdminOrdersPage() {
     };
   });
 
-  const incoming = orders.filter((order) => ["order_received", "confirmed"].includes(order.fulfillment_status)).length;
+  const incoming = cards.filter(card => !card.priorDate && ["order_received", "confirmed"].includes(card.fulfillmentStatus)).length;
   const active = orders.filter((order) => ["production_queued", "in_production", "quality_check"].includes(order.fulfillment_status)).length;
   const ready = orders.filter((order) => ["ready_for_delivery", "out_for_delivery"].includes(order.fulfillment_status)).length;
 
