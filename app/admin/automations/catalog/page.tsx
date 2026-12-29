@@ -49,6 +49,7 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{resu
   await owner();
   const {result}=await searchParams;
   const {date}=localSlot(new Date());
+  const stats:Record<string,number>={};
   let error=false,active=false,ready=false;
   let preview:{title:string;caption:string;src:string;hash:string;slug:string}|undefined;
   const rows:{channel:string;state:string;entry:string;detail:string}[]=[];
@@ -65,10 +66,10 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{resu
       const available=connections.data.some(x=>x.provider===c&&Date.parse(x.access_expires_at)>Date.now()+600000);
       const last=history[i][0];
       const state=!available?"საჭიროა დაკავშირება":!enabled(c)?"გამოქვეყნება გამორთულია":active?"განრიგი ჩართულია":"განრიგი შეჩერებულია";
-      rows.push({channel:labels[c],state,entry:last?last.date+" · "+words[last.status]+(last.status==="blocked"?" · "+(words[last.stage]??"შემოწმება"):""):"ფოტოპოსტი ჯერ არ გაგზავნილა",detail:last?.name??""});
+      rows.push({channel:labels[c],state,entry:last?last.date+" · "+words[last.status]+(last.status==="blocked"||last.status==="uncertain"?" · "+(words[last.stage]??last.stage):""):"ფოტოპოსტი ჯერ არ გაგზავნილა",detail:last?.name??""});
       if(c==="instagram")ready=available&&enabled(c)&&(!last||last.date!==date||last.status==="blocked");
     }
-    const pick=await choose(date,"instagram",history[0]);
+    const pick=await choose(date,"instagram",history[0],stats);
     if(pick){
       const image=await photo(pick.card.hero_image);
       preview={title:pick.card.name_ka,caption:pick.caption,slug:pick.card.slug,hash:fingerprint(pick,image),src:"data:image/jpeg;base64,"+image.toString("base64")};
@@ -81,7 +82,7 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{resu
       <p className="max-w-3xl text-sm leading-6">ყოველდღე, თბილისის დროით 19:00–22:00. თითო მზად მყოფ არხზე მაქსიმუმ ერთი პოსტი. ვირჩევთ აქტიურ პროდუქტებს დადასტურებული უფლებებით. ერთი ნივთი არ მეორდება 30 დღის განმავლობაში. სარეკლამო ხარჯი 0 ₾.</p>
       {result&&<p role="status" className="rounded-xl bg-[#F7F4EF] p-3 text-sm">{Object.hasOwn(words,result)?words[result]:"შეამოწმე არხის სტატუსი"}</p>}
       {error&&<p role="alert" className="text-amber-900">მონაცემების ან ფოტოს ჩატვირთვა ვერ მოხერხდა. განაახლე გვერდი.</p>}
-      <form action={control}><button disabled={!active&&(error||!preview||process.env.VERCEL_ENV!=="production")} className={button} name="action" value={active?"off":"on"}>{active?"განრიგის შეჩერება":"დღიური განრიგის ჩართვა"}</button></form>
+      <form action={control}><button disabled={!active&&(error||process.env.VERCEL_ENV!=="production")} className={button} name="action" value={active?"off":"on"}>{active?"განრიგის შეჩერება":"დღიური განრიგის ჩართვა"}</button></form>
     </section>
     <section aria-label="არხების მდგომარეობა" className="grid gap-3 md:grid-cols-3">{rows.map(r=><article className="min-w-0 space-y-2 rounded-3xl bg-white p-5 text-sm" key={r.channel}>
       <h2 className="text-lg font-semibold">{r.channel}</h2><p>{r.state}</p><p className="break-words text-xs leading-5 text-neutral-600">{r.entry}<br/>{r.detail}</p>
@@ -94,5 +95,6 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{resu
       {active&&ready&&<form action={control}><input name="fingerprint" value={preview.hash} type="hidden"/><button className={button} name="action" value="launch">დღევანდელი პოსტის ახლა გამოქვეყნება Instagram-ზე</button></form>}
       </div>
     </section>:!error?<p>შესაფერისი ნივთი დღეს ვერ მოიძებნა. შეუმოწმებელი პოსტი არ გამოქვეყნდება.</p>:null}
+    {!preview&&<p className="break-words text-xs text-neutral-600">{Object.entries(stats).map(([key,count])=>key+" "+count).join(" · ")}</p>}
   </main>;
 }
