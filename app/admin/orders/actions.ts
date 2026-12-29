@@ -1,5 +1,6 @@
 "use server";
 
+import { priorDeliveryReference } from "@/lib/payments/prior-delivery";
 import { replayedOrderIds } from "./replay-guard";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -259,4 +260,36 @@ export async function checkBogRoutesAction(): Promise<string> {
     sameKey ? "საჯარო გასაღები ემთხვევა კოდში მითითებულს." : "საჯარო გასაღები განსხვავდება. შეადარე ბანკის გასაღებს.",
     ...results, "ცარიელ მოთხოვნაზე პასუხი ამოწმებს მისამართს. ბანკის ხელმოწერა ცალკე დასადასტურებელია.",
   ].join("\n");
+}
+
+export async function reportPriorDelivery(input: {
+  id: string; tracking: string; date: string; confirmed: boolean; finalize: boolean;
+}): Promise<KanbanMoveResult> {
+  const profile = await requirePermission("orders.manage");
+  if (profile?.role !== "owner") return { ok: false, message: "ჩაბარების აღრიცხვა მხოლოდ მფლობელს შეუძლია." };
+  if (!input || input.confirmed !== true || typeof input.finalize !== "boolean"
+    || !uuidPattern.test(input.id) || typeof input.tracking !== "string"
+    || !/^[A-Z0-9-]{6,64}$/.test(input.tracking)
+    || (!input.finalize && !/^\d{4}-\d{2}-\d{2}$/.test(input.date))) {
+    return { ok: false, message: "გადაამოწმე თარიღი და შეკვეთის ნომერი." };
+  }
+  const admin = createAdminClient() as any;
+  if (!admin) return { ok: false, message: "ბაზა დროებით მიუწვდომელია." };
+  // The browser supplies the operator's attestation only. The service-only
+  // RPC locks the matching order and reads all financial evidence itself.
+  const { data, error } = await admin.rpc("record_bog_prior_delivery_v1", {
+    actor_profile_id: profile.id, requested_order_id: input.id,
+    requested_tracking: input.tracking, delivered_on: input.finalize ? null : input.date,
+    evidence_reference: input.finalize ? null : priorDeliveryReference,
+    finalize: input.finalize,
+  });
+  refreshOrderWorkflow();
+  if (error || !["recorded", "delivered", "already_delivered"].includes(data)) {
+    return { ok: false, message: error?.message === "SIGNED_PAYMENT_REQUIRED"
+      ? "შეკვეთის დახურვას ბანკის ხელმოწერილი დასტური სჭირდება."
+      : "ჩანაწერი ვერ დადასტურდა. განაახლე გვერდი და გადაამოწმე თარიღი, გადახდა და წარმოების ისტორია." };
+  }
+  return { ok: true, message: data === "recorded"
+    ? "ჩაბარება შიდა ჩანაწერში შენახულია. განმეორებითი წარმოება დაიბლოკა."
+    : "შეკვეთა მიწოდებულად აღირიცხა." };
 }

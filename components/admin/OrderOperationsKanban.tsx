@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PriorDelivery } from "./PriorDelivery";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { AlertCircle, CheckCircle2, GripVertical, MapPin, Package, Printer, Truck, X } from "lucide-react";
@@ -26,6 +27,8 @@ export type OperationsKanbanCard = {
   paymentReady: boolean;
   replayReview: boolean;
   canConfirmUnfulfilled: boolean;
+  priorDate: string | null;
+  canReportDelivery: boolean;
   paymentStatus: string;
   cancellationStatus: "processing" | "refund_submitted" | "submission_failed" | "review_required" | "refunded" | null;
   operationalRefundHold: boolean;
@@ -41,6 +44,7 @@ type Column = { id: string; title: string; caption: string; statuses: string[]; 
 
 const columns: Column[] = [
   { id: "incoming", title: "შემოსული", caption: "შემოწმება და დადასტურება", statuses: ["order_received", "confirmed"], tone: "border-amber-200 bg-amber-50/70" },
+  { id: "physical_delivery", title: "ჩაბარებული", caption: "საბანკო ჩანაწერი შესადარებელია", statuses: [], tone: "border-teal-200 bg-teal-50/70" },
   { id: "queued", title: "წარმოების რიგი", caption: "შექმნილია print job-ები", statuses: ["production_queued"], tone: "border-violet-200 bg-violet-50/70", dropTarget: "production_queued" },
   { id: "printing", title: "წარმოებაში", caption: "ფიზიკური ბეჭდვა დაიწყო", statuses: ["in_production"], tone: "border-blue-200 bg-blue-50/70" },
   { id: "qc", title: "ხარისხის კონტროლი", caption: "ყველა ბეჭდვა დასრულდა", statuses: ["quality_check"], tone: "border-emerald-200 bg-emerald-50/70" },
@@ -85,6 +89,7 @@ export function OrderOperationsKanban({ cards, canMove }: { cards: OperationsKan
       const productionLocked = ["production_queued", "in_production"].includes(card.fulfillmentStatus);
       return setMessage({ ok: false, text: productionLocked ? "ეს ეტაპი იცვლება რეალური print job-ის მინიჭების, დაწყებისა და დასრულების მიხედვით. გახსენი წარმოების დეტალები." : "ბარათი მხოლოდ უშუალოდ შემდეგ დასაშვებ ეტაპზე გადაიტანე." });
     }
+    if (card.priorDate) return setMessage({ ok: false, text: "შეკვეთა უკვე ჩაბარებულია." });
     if (card.replayReview && !card.canConfirmUnfulfilled) {
       return setMessage({ ok: false, text: "მფლობელმა უნდა გადაამოწმოს შეკვეთის ჩაბარება." });
     }
@@ -140,7 +145,10 @@ export function OrderOperationsKanban({ cards, canMove }: { cards: OperationsKan
       <div className="overflow-x-auto pb-4">
         <div className="flex min-w-max items-start gap-4">
           {columns.map((column) => {
-            const columnCards = cards.filter((card) => column.statuses.includes(card.fulfillmentStatus));
+            const columnCards = cards.filter(card => card.priorDate
+              ? column.id === "physical_delivery"
+              : column.statuses.includes(card.fulfillmentStatus));
+            if (column.id === "physical_delivery" && !columnCards.length) return null;
             return (
               <section
                 key={column.id}
@@ -151,7 +159,7 @@ export function OrderOperationsKanban({ cards, canMove }: { cards: OperationsKan
                 <div className="flex items-start justify-between gap-3 px-2 py-2"><div><h2 className="font-semibold">{column.title}</h2><p className="mt-1 text-xs text-hooma-muted">{column.caption}</p></div><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-semibold">{columnCards.length}</span></div>
                 <div className="mt-2 min-h-36 space-y-3">
                   {columnCards.map((card) => {
-                    const target = card.paymentReady && !card.operationalRefundHold && (!card.replayReview || card.canConfirmUnfulfilled)
+                    const target = card.paymentReady && !card.operationalRefundHold && !card.priorDate && (!card.replayReview || card.canConfirmUnfulfilled)
                       ? expectedTarget[card.fulfillmentStatus]
                       : undefined;
                     const productionLocked = ["production_queued", "in_production"].includes(card.fulfillmentStatus);
@@ -185,7 +193,8 @@ export function OrderOperationsKanban({ cards, canMove }: { cards: OperationsKan
                             <p className="mt-1">{card.operationalRefundHold ? "თანხის დაბრუნება ან შეუთავსებელი მდგომარეობა დაფიქსირდა, მაგრამ ფიზიკური წარმოების ეტაპი ავტომატურად არ შეცვლილა. დაუყოვნებლივ გადაამოწმე წარმოება და მხარდაჭერის ჩანაწერი." : refundNeedsReview ? "შეკვეთა წარმოებიდან დაბლოკილია. გადაამოწმე დაბრუნების მოთხოვნა მხარდაჭერის პროცესით." : refundComplete ? "BOG-ის დაცული callback-ით სრული დაბრუნება დადასტურებულია." : "შეკვეთა წარმოებიდან დაბლოკილია; საბანკო დაბრუნება ჯერ მუშავდება."}</p>
                           </div>
                         ) : null}
-                        {card.replayReview && <p className="mt-3 rounded-xl bg-amber-100 p-3 text-xs leading-5 text-amber-950">გადაამოწმე ჩაბარება. უკვე დამზადებული შეკვეთა მეორედ არ დაბეჭდო. წარმოების დადასტურება მხოლოდ მფლობელს შეუძლია.</p>}
+                        {(card.priorDate || card.canReportDelivery) && <PriorDelivery id={card.id} label={card.label} date={card.priorDate} paid={card.paymentStatus === "paid"} owner={card.canReportDelivery} />}
+                        {!card.priorDate && card.replayReview && <p className="mt-3 rounded-xl bg-amber-100 p-3 text-xs leading-5 text-amber-950">გადაამოწმე ჩაბარება. უკვე დამზადებული შეკვეთა მეორედ არ დაბეჭდო. წარმოების დადასტურება მხოლოდ მფლობელს შეუძლია.</p>}
                         {card.canReconcile ? <button type="button" onClick={() => reconcilePayment(card)} disabled={isPending} className="mt-3 w-full rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50">BOG receipt-ის შემოწმება</button> : null}
                         {target ? <button onClick={() => requestMove(card, target)} className="mt-3 w-full rounded-xl border border-hooma-text/10 px-3 py-2 text-xs font-semibold transition hover:bg-hooma-text hover:text-white">შემდეგ ეტაპზე გადატანა →</button> : card.operationalRefundHold ? <p className="mt-3 text-[11px] font-semibold leading-5 text-red-800">ჩვეულებრივი ეტაპის შეცვლა დაბლოკილია ოპერაციული შემოწმების დასრულებამდე.</p> : productionLocked ? <p className="mt-3 text-[11px] leading-5 text-hooma-muted">სტატუსი ავტომატურად შეიცვლება print job-ის რეალური მოქმედებით.</p> : null}
                       </article>

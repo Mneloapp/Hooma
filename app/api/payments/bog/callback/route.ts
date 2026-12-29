@@ -1,5 +1,6 @@
 import { readBogCallbackReceipt } from "@/lib/payments/bog-callback";
-import { NextResponse } from "next/server";
+import { finishReportedDelivery } from "@/lib/payments/prior-delivery";
+import { after, NextResponse } from "next/server";
 import {
   minorToAmount,
   parseBogPaymentDetails,
@@ -139,6 +140,13 @@ export async function POST(request: Request) {
     if (result?.processing_status === "manual_review") {
       console.error("BOG_CALLBACK_REQUIRES_REVIEW", {
         reason: result.failure_reason ?? null,
+      });
+    }
+    if (result?.processing_status === "applied" && details.status === "completed") {
+      // Delivery cannot delay or invalidate the bank acknowledgement.
+      after(async () => {
+        try { await finishReportedDelivery(admin, details, result); }
+        catch { console.error("BOG_PRIOR_DELIVERY_NEEDS_REVIEW"); }
       });
     }
     return json({ received: true }, 200);
