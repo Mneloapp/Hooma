@@ -13,3 +13,7 @@ Only the active owner can opt in or pause under /admin/automations/catalog. The 
 ## Catalog selection
 
 Read the storefront by relevant title across categories. Apply the same eligibility and repetition checks to editorial picks as to the regular rotation. Skip attribution-specific or conflicting licenses. CC0 records or explicit permissions can have no public byline. All third-party media still require independently verified commercial and media rights and source provenance. Owner-only counters expose rejection stages without source URLs, credentials or customer data. The December 29 and 30 Facebook slots are reserved for Meta Planner.
+
+## Social use and category campaigns
+
+Signed owner consent for external materials is separate from activation. It defaults to off. For non-public-domain external photos both consent and a matching catalog_publication_reviews snapshot are necessary in addition to the storefront checks. Match reviewer, time, source identity, URL and platform. A rejected license cannot be overridden. Without suitable photos the worker may use Hooma's existing category creative for a non-empty collection once per week. Only allowlisted paths under public/homepage can be loaded. The December 31 Facebook slot also belongs to Meta Planner.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { copyFor, publicCredit, localSlot, photoKey, rank, sign, suitable, tiktokPayload, validSignature, validImage } from "./organic-policy";
+import { copyFor, publicCredit, reviewMatches, collectionCopy, collections, localSlot, photoKey, rank, sign, suitable, tiktokPayload, validSignature, validImage } from "./organic-policy";
 import { isApprovedSource } from "../storefront-source";
 
 const origin="https://example.supabase.co";
@@ -58,4 +58,26 @@ test("an optional CC0 byline does not override rights or permit injection",()=>{
   assert.equal(publicCredit({...src,license_url:"https://creativecommons.org/licenses/by/4.0/"}),null);
   assert.equal(publicCredit({...src,license_name:"Non-commercial"}),null);
   assert.equal(publicCredit({...src,license_name:"Written permission"}),"");
+});
+
+test("social confirmation requires a matching source, reviewer and timestamp",()=>{
+  const source={id:"s",platform:"makerworld",source_url:"https://makerworld.com/en/models/123",verified_by:"actor",verified_at:date};
+  const row={source_id:"s",platform:source.platform,source_url:source.source_url};
+  const review={publication_authority_confirmed:true,reviewed_at:date,reviewed_by:"actor",source_snapshot:[row]};
+  assert(reviewMatches(source,review));
+  assert(!reviewMatches(source,null));
+  for(const patch of [{publication_authority_confirmed:false},{reviewed_by:"other"},{reviewed_at:"2026-01-01"},{source_snapshot:[{...row,source_url:"changed"}]},{source_snapshot:[]}]){
+    assert(!reviewMatches(source,{...review,...patch}));
+  }
+  const input={platform:"makerworld",creator_name:null,license_name:null,license_url:null};
+  assert.equal(publicCredit(input),null);
+  assert.equal(publicCredit(input,true),"");
+  assert.equal(publicCredit({...input,license_name:"CC BY"},true),null);
+});
+test("home collection copy links to real category paths and cannot inject links",()=>{
+  for(const [slug] of collections){
+    assert.match(collectionCopy(slug,"facebook"),new RegExp("https://hooma.ge/shop/"+slug+"[?]utm_source=facebook"));
+    assert(!collectionCopy(slug,"instagram").includes("product/"));
+  }
+  assert.throws(()=>collectionCopy("bad.host","instagram"));
 });

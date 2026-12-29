@@ -39,13 +39,37 @@ export function validImage(raw: string, origin: string) {
 
 // A catalog import can have verified reuse rights without a public byline (e.g. CC0).
 // Never infer permission from the name, or put arbitrary source text in the caption.
-export function publicCredit(source:{platform:string;creator_name:string|null;license_name:string|null;license_url:string|null}){
+export function publicCredit(source:{platform:string;creator_name:string|null;license_name:string|null;license_url:string|null},confirmed=false){
   if(source.platform==="hooma")return "";
   const license=[source.license_name,source.license_url].join(" ").toLowerCase().replace(/no attribution required/g,"creator permission");
   if(/non[ -]?commercial|personal use|attribution|creativecommons\.org\/licenses\/by|\bby(?:[-_ ]|$)|\bnc\b|არაკომერც|ავტორის მითითებ/.test(license))return null;
   const name=source.creator_name?.trim()||"";
   if(/^[\p{L}\p{N} _.-]{1,60}$/u.test(name)&&!/www\.|\.[a-z]{2,}|unknown|anonymous|makerworld|\d{7}/i.test(name))return name;
-  return /cc[ -]?0\b|public[ -]?domain|zero\/1\.0|creator permission|commercial permission|written permission|no attribution required|ნებართვ/.test(license)?"":null;
+  return confirmed||/cc[ -]?0\b|public[ -]?domain|zero\/1\.0|creator permission|commercial permission|written permission|no attribution required|ნებართვ/.test(license)?"":null;
+}
+// A missing license label can only rely on a matching admin review AND owner social consent.
+export function reviewMatches(source:{id:string;platform:string;source_url:string;verified_by:string|null;verified_at:string|null},review:{
+  source_snapshot:unknown;reviewed_at:string;reviewed_by:string;publication_authority_confirmed:boolean
+}|null){
+  if(!review?.publication_authority_confirmed||!source.verified_by||!source.verified_at
+    ||review.reviewed_by!==source.verified_by||Date.parse(review.reviewed_at)!==Date.parse(source.verified_at)
+    ||!Array.isArray(review.source_snapshot)||review.source_snapshot.length!==1)return false;
+  const row=review.source_snapshot[0];
+  return !!row&&row.source_id===source.id&&row.platform===source.platform&&row.source_url===source.source_url;
+}
+export const collections=[
+  ["household","საყოფაცხოვრებო ნივთები","ერთი თავისუფალი კუთხე ფანჯარასთან. რას დადგამდი იქ — მცენარეს თუ ლარნაკს?","სახლისთვის ნივთები ნახე"],
+  ["art","ხელოვნება","როცა ოთახში პატარა დეტალის შეცვლა გინდა, ჯერ კედელს შეხედავ თუ თაროს?","დეკორის იდეები ნახე"],
+  ["hobbies-diy","ჰობი","რომელი ჰობისთვის გამონახავდი დღეს ერთ თავისუფალ საათს?","იდეები შენი მომდევნო პროექტისთვის ნახე"],
+  ["fashion","აქსესუარები","რა არის ის ერთი აქსესუარი, რომელსაც სახლიდან გასვლისას ყოველთვის თან იყოლებ?","აქსესუარები ნახე"],
+  ["tools","ხელსაწყოები","სამუშაო მაგიდაზე რომელი ხელსაწყო გაქვს ყოველთვის ხელის გაწვდენაზე?","ხელსაწყოები ნახე"],
+  ["education","განათლება","სკოლაში რომელ თემას გაიგებდი უფრო მარტივად, მისი მოდელი ხელში რომ გჭეროდა?","სასწავლო მოდელები ნახე"],
+] as const;
+export function collectionCopy(slug:string,channel:Channel){
+  const row=collections.find(r=>r[0]===slug);
+  if(!row)throw new Error("COLLECTION");
+  const url="hooma.ge/shop/"+row[0];
+  return row[2]+"\n\n"+row[3]+" "+(channel==="facebook"?"https://"+url+"?utm_source=facebook&utm_medium=organic_social&utm_campaign=collections":url)+(channel==="instagram"?"\n\n#Hooma":"");
 }
 export const editorialDates:Record<string,string>={
   "2026-12-29":"hooma-product-3069734",
