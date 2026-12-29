@@ -1,0 +1,121 @@
+-- Run against the in-memory migrations with synthetic fixtures.
+-- This exercises the database boundary only. Never send a payment to the bank.
+select name from pg_temp.test_environment;
+do $$
+declare
+  pid uuid := gen_random_uuid();
+  vid uuid := gen_random_uuid();
+  manager uuid := gen_random_uuid();
+  operator_id uuid := gen_random_uuid();
+  buyer uuid;
+  oid uuid;
+  attempt uuid;
+  bank text;
+  payload jsonb;
+  result jsonb;
+  closed boolean;
+  today date := (now() at time zone 'Asia/Tbilisi')::date;
+  tracking text;
+  expected_alerts integer;
+begin
+  insert into auth.users(id,email,raw_user_meta_data) values
+    (manager,'manager@replay.invalid','{}'),(operator_id,'operator@replay.invalid','{}');
+  update public.profiles set role='owner' where id=manager;
+  update public.profiles set role='production_operator' where id=operator_id;
+  if has_function_privilege('authenticated','public.record_bog_prior_delivery_v1(uuid,uuid,text,date,text,boolean)','execute')
+    or has_function_privilege('anon','public.record_bog_prior_delivery_v1(uuid,uuid,text,date,text,boolean)','execute')
+    or not has_function_privilege('service_role','public.record_bog_prior_delivery_v1(uuid,uuid,text,date,text,boolean)','execute')
+    then raise exception 'BAD_PERMISSIONS'; end if;
+  insert into public.products(id,slug,hooma_name,production_status)
+    values(pid,'replay-item','Test','approved');
+  insert into public.product_variants(id,product_id,sku,price,material,available_colors,estimated_print_minutes,
+     plate_count,material_grams,print_profile_path)
+    values(vid,pid,'test',12.34,'Test',array['A'],30,1,15,'sample');
+  insert into public.product_sources(product_id,source_url,platform,commercial_use_allowed,media_use_allowed,
+      license_status,permission_evidence_path,verified_at,verified_by)
+    values(pid,'https://makerworld.com/fixture','makerworld',true,true,'verified','sample',now(),manager);
+  update public.products set catalog_audit_applied_at=now(),catalog_audit_applied_item_id=gen_random_uuid(),
+    status='active' where id=pid;
+  foreach closed in array array[false,true] loop
+    buyer := gen_random_uuid();
+    oid := gen_random_uuid();
+    attempt := gen_random_uuid();
+    bank := 'fixture-'||attempt::text;
+    tracking := case when closed then 'REPLAY-CLOSED' else 'REPLAY-OPEN' end;
+    payload := jsonb_build_object('order_id',bank,'external_order_id',attempt,'order_status','completed');
+    insert into auth.users(id,email,raw_user_meta_data) values(buyer,tracking||'@replay.invalid','{}');
+    insert into public.orders(id,tracking_code,customer_id,test_mode,payment_status,subtotal,total)
+      select oid,tracking,id,false,'unpaid',12.34,12.34 from public.customers where profile_id=buyer;
+    insert into public.order_items(product_id,variant_id,order_id,sku,product_name,material,color,quantity)
+      values(pid,vid,oid,'test','Test','Test','Test',1);
+    insert into public.payment_attempts(id,order_id,provider,provider_payment_id,idempotency_key,amount,status,created_at)
+      values(attempt,oid,'bog',bank,attempt::text,12.34,'pending',now()-interval '2 days');
+    perform public.record_bog_reconciliation_review_v1(manager,gen_random_uuid(),attempt,bank,
+      'completed','automatic','GEL',12.34,12.34,null,'card','direct_debit','fixture',false,payload);
+    if closed then
+      begin
+        perform public.record_bog_prior_delivery_v1(operator_id,oid,tracking,today,'fixture-evidence',false);
+        raise exception 'NON_OWNER_SUCCEEDED';
+      exception when others then if sqlerrm <> 'DELIVERY_FORBIDDEN' then raise; end if; end;
+      begin
+        perform public.record_bog_prior_delivery_v1(manager,oid,tracking,today+1,'fixture-evidence',false);
+        raise exception 'FUTURE_DATE_SUCCEEDED';
+      exception when others then if sqlerrm <> 'DELIVERY_CONFLICT' then raise; end if; end;
+      begin
+        perform public.record_bog_prior_delivery_v1(manager,oid,'WRONG',today,'fixture-evidence',false);
+        raise exception 'BAD_TRACKING_SUCCEEDED';
+      exception when others then if sqlerrm <> 'DELIVERY_CONFLICT' then raise; end if; end;
+      for i in 1..2 loop
+        perform public.record_bog_prior_delivery_v1(manager,oid,tracking,today,'fixture-evidence',false);
+      end loop;
+      begin
+        perform public.record_bog_prior_delivery_v1(manager,oid,tracking,null,null,true);
+        raise exception 'UNSIGNED_FINALIZED';
+      exception when others then if sqlerrm <> 'SIGNED_PAYMENT_REQUIRED' then raise; end if; end;
+    end if;
+    if not exists(select 1 from public.orders where id=oid and payment_status='review_required')
+      or exists(select 1 from public.notifications where order_id=oid and notification_type='operator_order_paid')
+      then raise exception 'UNSIGNED_PAYMENT_ADVANCED'; end if;
+
+    -- The first two deliveries are identical. The third has a new callback time and fingerprint.
+    for n in 1..3 loop
+      result := public.apply_bog_payment_result_v1(attempt,bank,attempt::text,
+        encode(extensions.digest(bank||case when n=3 then 'resend' else '' end,'sha256'),'hex'),
+        now()-case when n=3 then interval '0' else interval '1 day' end,
+        'completed','automatic','GEL',12.34,12.34,null,'card','direct_debit','fixture',false,payload);
+      if result->>'processing_status' is distinct from 'applied'
+        or (result->>'duplicate')::boolean is distinct from (n=2)
+        then raise exception 'BAD_REPLAY_STATE: %',result; end if;
+    end loop;
+    set constraints all immediate;
+    if closed then
+      begin
+        perform public.confirm_order_for_manual_production(oid,manager,gen_random_uuid());
+        raise exception 'DUPLICATE_PRODUCTION_ALLOWED';
+      exception when others then if sqlerrm <> 'PRIOR_DELIVERY_RECORDED' then raise; end if; end;
+      for i in 1..2 loop
+        perform public.record_bog_prior_delivery_v1(manager,oid,tracking,null,null,true);
+      end loop;
+      if (select count(*) from public.audit_log where entity_id=oid::text
+           and action in ('owner_reported_prior_delivery','owner_finalized_prior_delivery'))<>2
+        or (select count(*) from public.order_events where order_id=oid and event_type='delivered')<>1
+        or exists(select 1 from public.order_events where order_id=oid and is_customer_visible and details ? 'reference')
+        then raise exception 'DUPLICATE_OR_LEAKED_EVIDENCE'; end if;
+    end if;
+    expected_alerts := case when closed then 0 else 1 end;
+    if (select count(*) from public.notifications where recipient_profile_id=operator_id and order_id=oid
+        and notification_type='operator_order_paid')<>expected_alerts
+      or (select count(*) from public.order_events where order_id=oid and event_type='payment_confirmed')<>1
+      or not exists(select 1 from public.orders where id=oid and payment_status='paid' and
+        fulfillment_status=case when closed then 'delivered' else 'order_received' end)
+      or exists(select 1 from public.order_items i join public.print_jobs j on i.id=j.order_item_id where i.order_id=oid)
+      or exists(select 1 from public.erp_sales_events where order_id=oid)
+      or not exists(select 1 from public.erp_sync_issues where source_id=attempt and error_code like '%ERP_ACCOUNTING_PROFILE_REQUIRED')
+      then raise exception 'LATE_PAYMENT_SIDE_EFFECTS: closed=%',closed; end if;
+    if not closed then
+      perform public.confirm_order_for_manual_production(oid,manager,gen_random_uuid());
+      if (select count(*) from public.order_items i join public.print_jobs j on j.order_item_id=i.id where i.order_id=oid)<>1
+        then raise exception 'NORMAL_MANUAL_PRODUCTION_FAILED'; end if;
+    end if;
+  end loop;
+end $$;

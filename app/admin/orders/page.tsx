@@ -1,3 +1,6 @@
+import { OperationsAutoRefresh } from "@/components/admin/OperationsAutoRefresh";
+import { replayedOrderIds } from "./replay-guard";
+import { BogReview } from "./BogReview";
 import { Activity, ClipboardCheck, Factory, LayoutDashboard } from "lucide-react";
 import { redirect } from "next/navigation";
 import {
@@ -43,7 +46,7 @@ type OrderItem = {
 };
 type Customer = { id: string; email: string | null; full_name: string | null; phone: string | null };
 type PrintJob = { order_item_id: string; status: string };
-type PaymentAttempt = { order_id: string; provider_payment_id: string | null };
+type PaymentAttempt = { id: string; order_id: string; provider_payment_id: string | null };
 type CancellationRefund = {
   order_id: string;
   status: "processing" | "refund_submitted" | "submission_failed" | "review_required" | "refunded";
@@ -143,7 +146,7 @@ export default async function AdminOrdersPage() {
   const [{ data: itemRows }, { data: customerRows }, { data: attemptRows }, { data: cancellationRows }] = admin ? await Promise.all([
     orderIds.length ? admin.from("order_items").select("id,order_id,product_name,sku,size_label,material,color,quantity").in("order_id", orderIds).order("created_at") : Promise.resolve({ data: [] }),
     customerIds.length ? admin.from("customers").select("id,email,full_name,phone").in("id", customerIds) : Promise.resolve({ data: [] }),
-    allVisibleOrderIds.length ? admin.from("payment_attempts").select("order_id,provider_payment_id").in("order_id", allVisibleOrderIds).eq("provider", "bog").order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
+    allVisibleOrderIds.length ? admin.from("payment_attempts").select("id,order_id,provider_payment_id").in("order_id", allVisibleOrderIds).eq("provider", "bog").order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
     orderIds.length ? admin.from("order_cancellation_refunds").select("order_id,status,refund_amount").in("order_id", orderIds) : Promise.resolve({ data: [] }),
   ]) : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
   const items = (itemRows ?? []) as OrderItem[];
@@ -181,6 +184,9 @@ export default async function AdminOrdersPage() {
     };
   });
 
+  const paidIncoming = orders.filter(o => !o.test_mode && o.payment_status === "paid"
+    && ["order_received", "confirmed"].includes(o.fulfillment_status)).map(o => o.id);
+  const replayed = admin ? await replayedOrderIds(admin, paidIncoming) : null;
   const cards: OperationsKanbanCard[] = orders.map((order) => {
     const customer = order.customer_id ? customers.get(order.customer_id) : null;
     const orderItems = itemsByOrder.get(order.id) ?? [];
@@ -209,6 +215,8 @@ export default async function AdminOrdersPage() {
       paymentStatus: order.payment_status,
       cancellationStatus,
       operationalRefundHold,
+      replayReview: paidIncoming.includes(order.id) && (!replayed || replayed.has(order.id)),
+      canConfirmUnfulfilled: Boolean(replayed && profile?.role === "owner"),
       refundAmount: Number(cancellation?.refund_amount ?? order.total ?? 0),
       canReconcile: !order.test_mode
         && order.payment_status !== "refunded"
@@ -251,6 +259,15 @@ export default async function AdminOrdersPage() {
       </div>
 
       {orderError ? <p className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">შეკვეთების წაკითხვა ვერ მოხერხდა. შეამოწმე Supabase კავშირი და migrations.</p> : null}
+      <OperationsAutoRefresh />
+      {profile?.role === "owner" && <BogReview entries={orders
+        .filter(order => !order.test_mode && order.payment_status === "review_required")
+        .map(order => ({
+          code: order.tracking_code || order.id.slice(0, 8).toUpperCase(),
+          date: dateFormat.format(new Date(order.created_at)),
+          total: Number(order.total),
+          attempt: attemptByOrder.get(order.id),
+        }))} />}
       <BogPaymentSessionsPanel sessions={paymentSessionCards} loadError={Boolean(paymentSessionError)} />
       <div className="flex items-start gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-blue-950"><Activity size={18} className="mt-1 shrink-0" /><p><strong>ოპერაციული წესი:</strong> შემოსული შეკვეთა, QC, კურიერზე გადაცემა და მიწოდება შეიძლება გადაიტანო ხელით. „წარმოების რიგი → წარმოებაში → QC“ იცვლება მხოლოდ პრინტერის მინიჭების, ფიზიკური გაშვებისა და დასრულების რეალური ჩანაწერებით.</p></div>
       <OrderOperationsKanban cards={cards} canMove={canMove} />
