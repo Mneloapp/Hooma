@@ -1,3 +1,4 @@
+import { runCatalog } from "@/lib/social/organic";
 import { NextResponse } from "next/server";
 import { authenticateSocialCronRequest } from "@/lib/social/cron-auth";
 import { runInstagramPublishWorker } from "@/lib/social/instagram-publish-worker";
@@ -63,6 +64,7 @@ export async function GET(request: Request) {
     facebookAnalytics,
     youtubePublishing,
     youtubeAnalytics,
+    organic,
   ] = await Promise.all([
     runInstagramPublishWorker(),
     runInstagramAnalyticsWorker(),
@@ -72,6 +74,7 @@ export async function GET(request: Request) {
     runFacebookAnalyticsWorker(),
     runYouTubePublishWorker(),
     runYouTubeAnalyticsWorker(),
+    runCatalog(),
   ]);
   const publishingOk = [instagramPublishing, tiktokPublishing, facebookPublishing, youtubePublishing]
     .every((result) => publishingWorkerHealthy(result));
@@ -87,6 +90,7 @@ export async function GET(request: Request) {
     ok,
     status,
     health: { publishing: publishingOk, analytics: analyticsOk },
+    organic,
     instagramPublishing: workerSummary(instagramPublishing),
     instagramAnalytics: workerSummary(instagramAnalytics),
     tiktokPublishing: workerSummary(tiktokPublishing),
@@ -101,6 +105,7 @@ export async function GET(request: Request) {
       ok,
       status,
       health: { publishing: publishingOk, analytics: analyticsOk },
+      organic,
       instagram: { publishing: instagramPublishing, analytics: instagramAnalytics },
       tiktok: { publishing: tiktokPublishing, analytics: tiktokAnalytics },
       facebook: { publishing: facebookPublishing, analytics: facebookAnalytics },

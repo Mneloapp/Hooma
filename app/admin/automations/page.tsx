@@ -292,6 +292,9 @@ export default async function SocialAutomationsPage({ searchParams }: { searchPa
           <div className="grid grid-cols-2 gap-3"><div className="rounded-2xl border border-white/10 bg-white/5 p-4"><p className="text-xs text-white/50">ანგარიშები</p><p className="mt-2 text-3xl font-semibold">{connectionReadyCount === null ? "—" : `${connectionReadyCount}/4`}</p><p className="mt-1 text-xs text-white/55">OAuth მზადაა</p></div><div className="rounded-2xl border border-white/10 bg-white/5 p-4"><p className="text-xs text-white/50">აქტიური რიგი</p><p className="mt-2 text-3xl font-semibold">{data.availability.jobs ? activeJobs.length : "—"}</p><p className="mt-1 text-xs text-white/55">ჩანაწერი</p></div></div>
         </div>
       </header>
+      <Link href="/admin/automations/catalog" className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-hooma-accent p-6 font-semibold text-white">
+        <span>კატალოგის ყოველდღიური ფოტოპოსტები</span><span>განრიგი და მართვა →</span>
+      </Link>
 
       {validProvider && validResult ? <section className={`rounded-[1.5rem] border p-5 text-sm ${validResult === "connected" ? "border-emerald-200 bg-emerald-50 text-emerald-950" : "border-amber-200 bg-amber-50 text-amber-950"}`}><strong>{providerLabels[validProvider]}:</strong> {validResult === "connected" ? "OAuth კავშირი წარმატებით დასრულდა." : validResult === "denied" ? "ავტორიზაცია არ დადასტურდა; არაფერი შეცვლილა." : validResult === "state_rejected" ? "ერთჯერადი ავტორიზაციის მდგომარეობა ვერ დადასტურდა; უსაფრთხოების გამო კავშირი შეჩერდა." : "ავტორიზაცია ვერ დასრულდა; გამოქვეყნება გამორთული რჩება."}</section> : null}
 
