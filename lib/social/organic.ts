@@ -1,9 +1,11 @@
 import "server-only";
 import sharp from "sharp";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { supabaseUrl } from "@/lib/supabase/config";
 import { isApprovedSource } from "@/lib/storefront-source";
-import { editorialDates, publicCredit, channels, copyFor, digest, localSlot, photoKey, rank, sign, suitable, validImage, validSignature, type Card, type Channel } from "./organic-policy";
+import { reviewMatches, collections, collectionCopy, editorialDates, publicCredit, channels, copyFor, digest, localSlot, photoKey, rank, sign, suitable, validImage, validSignature, type Card, type Channel } from "./organic-policy";
 import { enabled, prepareNetwork, pollPhoto, type Result } from "./organic-providers";
 import { SOCIAL_STAGING_BUCKET } from "./staging";
 import { TIKTOK_MEDIA_PROXY_PREFIX } from "./tiktok-media-delivery";
@@ -34,13 +36,13 @@ export async function recent(channel:Channel):Promise<Event[]> {
   if(error||!data)throw new Error("HISTORY");
   return data.map(r=>r.metadata).filter(e=>e&&e.channel===channel&&validSignature(recordSignature(e),e.mac));
 }
-export async function setCampaign(active:boolean,actor:string){
+export async function setCampaign(active:boolean,actor:string,externalPhotos=false){
   if(process.env.VERCEL_ENV!=="production")throw new Error("NOT_PRODUCTION");
-  const payload=JSON.stringify({actor,active,at:Date.now()});
+  const payload=JSON.stringify({actor,active,externalPhotos:active&&externalPhotos,at:Date.now()});
   const {error}=await db().from("audit_log").insert({actor_id:actor,entity_type:entity,entity_id:"campaign",action:active?"organic.start":"organic.pause",metadata:{payload,mac:sign("command",payload)}});
   if(error)throw new Error("AUDIT");
 }
-export async function campaign() {
+export async function campaign(requirePhotoConsent=false) {
   const {data,error}=await db().from("audit_log").select("actor_id,metadata").eq("entity_type",entity)
     .eq("entity_id","campaign").order("id",{ascending:false}).limit(1).maybeSingle();
   if(error)throw new Error("AUDIT");
@@ -48,24 +50,25 @@ export async function campaign() {
   const {payload,mac}=data.metadata;
   if(typeof payload!=="string"||!validSignature(sign("command",payload),mac))return false;
   const p=JSON.parse(payload);
-  return p.actor===data.actor_id && p.active===true;
+  return p.actor===data.actor_id && p.active===true && (!requirePhotoConsent||p.externalPhotos===true);
 }
-type Pick = {card:Card; creator:string; caption:string};
+type Pick = {card:Card; creator:string; caption:string; collection?:boolean; external?:boolean};
 type Stats=Record<string,number>;
-async function eligible(card:Card, channel:Channel,date:string,stats?:Stats):Promise<Pick|null>{
+async function eligible(card:Card, channel:Channel,date:string,stats?:Stats,consent=false):Promise<Pick|null>{
   function reject(reason:string){
     if(stats)stats[reason]=(stats[reason]||0)+1;
     return null;
   }
   const client=db();
   const id=card.product_id;
-  const [product,source,variant,visible]=await Promise.all([
+  const [product,source,variant,visible,review]=await Promise.all([
     client.from("products").select("id,slug,hooma_name,name_ka,hero_image,base_price,sale_price").eq("id",id).eq("status","active")
       .eq("production_status","approved").not("catalog_audit_applied_at","is",null).maybeSingle(),
-    client.from("product_sources").select("platform,creator_name,license_name,license_url,license_status,verified_at,source_url,commercial_use_allowed,media_use_allowed")
+    client.from("product_sources").select("id,verified_by,platform,creator_name,license_name,license_url,license_status,verified_at,source_url,commercial_use_allowed,media_use_allowed")
       .eq("product_id",id).limit(2),
     client.from("product_variants").select("price").eq("product_id",id).eq("is_active",true),
     client.from("storefront_product_cards").select(columns).eq("product_id",id).maybeSingle(),
+    consent?client.from("catalog_publication_reviews").select("reviewed_by,reviewed_at,publication_authority_confirmed,source_snapshot").eq("product_id",id).maybeSingle():null,
   ]);
   if([product,source,variant,visible].some(q=>q.error))throw new Error("CATALOG");
   const row=product.data, s=source.data?.[0], v=visible.data;
@@ -74,9 +77,22 @@ async function eligible(card:Card, channel:Channel,date:string,stats?:Stats):Pro
   if(!suitable(v,supabaseUrl) || v.slug!==card.slug || v.name_ka!==card.name_ka || v.hero_image!==card.hero_image
     || (row.name_ka||row.hooma_name)!==v.name_ka || row.hero_image!==v.hero_image || row.slug!==v.slug)return reject("match");
   if(!variant.data?.some(x=>Number(x.price??row.sale_price??row.base_price)>0))return reject("variant");
-  const creator=publicCredit(s);
+  const authorized=consent&&reviewMatches(s,review?.data??null);
+  const creator=publicCredit(s,authorized);
+  if(s.platform!=="hooma"&&!authorized&&!/cc[ -]?0\b|public[ -]?domain|zero\/1\.0/i.test([s.license_name,s.license_url].join(" ")))return reject("consent");
   if(creator===null)return reject("credit");
-  return {card,creator,caption:copyFor(card,channel,date,creator)};
+  return {card,creator,external:authorized,caption:copyFor(card,channel,date,creator)};
+}
+async function collection(slug:string,channel:Channel):Promise<Pick|null>{
+  const item=collections.find(c=>c[0]===slug);
+  if(!item)return null;
+  // Only use an existing Hooma campaign visual and a category that still has purchasable products.
+  const {data,error}=await db().from("storefront_product_cards").select(columns)
+    .eq("category_slug",slug).gt("price",0).limit(1).maybeSingle();
+  if(error)throw new Error("CATALOG");
+  if(!data)return null;
+  return {card:{...data,slug,product_id:"collection-"+slug,name_ka:item[1],hero_image:"collection/"+slug},
+    collection:true,creator:"",caption:collectionCopy(slug,channel)};
 }
 export async function choose(date:string,channel:Channel,events:Event[],stats:Stats={}){
   const client=db();
@@ -90,7 +106,7 @@ export async function choose(date:string,channel:Channel,events:Event[],stats:St
   ]);
   if(catalog.error||legacy.error||featured.error) throw new Error("CATALOG");
   if(legacy.data.some(j=>localSlot(new Date(j.scheduled_at)).date===date)
-    || (channel==="facebook" && ["2026-12-29","2026-12-30"].includes(date))){stats.reserved=1;return null;}
+    || (channel==="facebook" && ["2026-12-29","2026-12-30","2026-12-31"].includes(date))){stats.reserved=1;return null;}
   const omitted=new Set<string>([...events.filter(e=>e.status!=="blocked"&&e.date!==date).map(e=>e.product),...legacy.data.map(j=>j.product_id)]);
   const cards=Array.from(new Map([...catalog.data,...featured.data].map(c=>[c.product_id,c])).values());
   stats.cards=cards.length;
@@ -99,14 +115,39 @@ export async function choose(date:string,channel:Channel,events:Event[],stats:St
   stats.candidates=candidates.length;
   const priority=editorialDates[date];
   if(priority)candidates.sort((a,b)=>Number(b.slug===priority)-Number(a.slug===priority));
-  for(let i=0;i<Math.min(candidates.length,16);i+=4){
-    const results=await Promise.all(candidates.slice(i,i+4).map(c=>eligible(c,channel,date,stats)));
+  const consent=await campaign(true);
+  // Skip repeated queries for products with no commercial/social grant.
+  const shortlist=candidates.slice(0,100);
+  const {data:sources,error:sourceError}=await client.from("product_sources").select("product_id,platform,license_name,license_url")
+    .in("product_id",shortlist.length?shortlist.map(c=>c.product_id):["00000000-0000-0000-0000-000000000000"]);
+  if(sourceError||!sources)throw new Error("CATALOG");
+  const rights=new Set(sources.filter(s=>consent||s.platform==="hooma"||/cc[ -]?0\b|public[ -]?domain|zero\/1\.0/i.test([s.license_name,s.license_url].join(" "))).map(s=>s.product_id));
+  const permitted=shortlist.filter(c=>rights.has(c.product_id));
+  stats.review=permitted.length;
+  for(let i=0;i<Math.min(permitted.length,16);i+=4){
+    const results=await Promise.all(permitted.slice(i,i+4).map(c=>eligible(c,channel,date,stats,consent)));
     const choice=results.find(x=>x!==null);
     if(choice)return choice;
+  }
+  // Keep collection posts at least a week apart and never repeat a collection within the lookback.
+  const last=events.find(e=>e.status!=="blocked"&&e.product.startsWith("collection-"));
+  if(last&&last.date!==date&&Date.parse(date)-Date.parse(last.date)<7*dayMs)return null;
+  const ordered=collections.map((_,i)=>collections[(i+Math.floor(Date.parse(date)/(7*dayMs)))%collections.length]);
+  if(date==="2026-12-29")ordered.sort((a,b)=>Number(b[0]==="household")-Number(a[0]==="household"));
+  for(const [slug] of ordered){
+    if(!omitted.has("collection-"+slug)){
+      const result=await collection(slug,channel);
+      if(result)return result;
+    }
   }
   return null;
 }
 export async function photo(raw:string) {
+  const local=collections.find(([slug])=>raw==="collection/"+slug);
+  if(local){
+    const file=await readFile(join(process.cwd(),"public","homepage",local[0]+"-category-hero.webp"));
+    return sharp(file).resize(1080,1080,{fit:"cover",position:"east"}).jpeg({quality:92,mozjpeg:true}).toBuffer();
+  }
   if(!validImage(raw,supabaseUrl))throw new Error("HOST");
   const u=new URL(raw);
   if(u.hostname==="makerworld.bblmw.com")u.search="?x-oss-process=image/resize,w_1400/format,webp";
@@ -176,8 +217,8 @@ async function publish(channel:Channel,date:string,expected?:string) {
     stage="preflight";
     const adapter=await prepareNetwork(channel,event.name,pick.caption);
     const verify=async()=>{
-      const fresh=await eligible(pick.card,channel,date);
-      if(!fresh||fingerprint(fresh,bytes)!==hash||!enabled(channel)||!(await campaign())||localSlot(new Date()).date!==date)throw new Error("REVOKED");
+      const fresh=pick.collection?await collection(pick.card.slug,channel):await eligible(pick.card,channel,date,undefined,await campaign(true));
+      if(!fresh||(pick.external&&!fresh.external)||fingerprint(fresh,bytes)!==hash||!enabled(channel)||!(await campaign())||localSlot(new Date()).date!==date)throw new Error("REVOKED");
     };
     await verify();
     stage="claim";

@@ -30,7 +30,7 @@ async function control(form:FormData){
   try{
     const action=form.get("action");
     if(action==="on"||action==="off"){
-      await setCampaign(action==="on",actor.id);
+      await setCampaign(action==="on",actor.id,form.get("photoRights")==="confirmed");
       result=action;
     }else if(action==="launch"){
       const expected=String(form.get("fingerprint"));
@@ -51,7 +51,7 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{resu
   const {date}=localSlot(new Date());
   const stats:Record<string,number>={};
   let error=false,active=false,ready=false;
-  let preview:{title:string;caption:string;src:string;hash:string;slug:string}|undefined;
+  let preview:{title:string;caption:string;src:string;hash:string;slug:string;collection:boolean}|undefined;
   const rows:{channel:string;state:string;entry:string;detail:string}[]=[];
   try{
     const client=createAdminClient();
@@ -72,7 +72,7 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{resu
     const pick=await choose(date,"instagram",history[0],stats);
     if(pick){
       const image=await photo(pick.card.hero_image);
-      preview={title:pick.card.name_ka,caption:pick.caption,slug:pick.card.slug,hash:fingerprint(pick,image),src:"data:image/jpeg;base64,"+image.toString("base64")};
+      preview={collection:!!pick.collection,title:pick.card.name_ka,caption:pick.caption,slug:pick.card.slug,hash:fingerprint(pick,image),src:"data:image/jpeg;base64,"+image.toString("base64")};
     }
   }catch{error=true;}
   return <main className="mx-auto max-w-5xl space-y-6 py-3 text-hooma-text">
@@ -82,7 +82,9 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{resu
       <p className="max-w-3xl text-sm leading-6">ყოველდღე, თბილისის დროით 19:00–22:00. თითო მზად მყოფ არხზე მაქსიმუმ ერთი პოსტი. ვირჩევთ აქტიურ პროდუქტებს დადასტურებული უფლებებით. ერთი ნივთი არ მეორდება 30 დღის განმავლობაში. სარეკლამო ხარჯი 0 ₾.</p>
       {result&&<p role="status" className="rounded-xl bg-[#F7F4EF] p-3 text-sm">{Object.hasOwn(words,result)?words[result]:"შეამოწმე არხის სტატუსი"}</p>}
       {error&&<p role="alert" className="text-amber-900">მონაცემების ან ფოტოს ჩატვირთვა ვერ მოხერხდა. განაახლე გვერდი.</p>}
-      <form action={control}><button disabled={!active&&(error||process.env.VERCEL_ENV!=="production")} className={button} name="action" value={active?"off":"on"}>{active?"განრიგის შეჩერება":"დღიური განრიგის ჩართვა"}</button></form>
+      <form action={control} className="space-y-3">{!active&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" name="photoRights" value="confirmed" className="mt-1"/>ვადასტურებ, რომ დამტკიცებულ გარე პროდუქტებზე გვაქვს გაყიდვისა და ფოტოების სოციალურ ქსელებში გამოყენების უფლებები.</label>}
+      <p className="text-xs leading-5 text-neutral-600">ცალკე დასტურის გარეშე ვიყენებთ Hooma-ს საკუთარ მასალას ან საჯარო დომენის ფოტოებს. თუ პროდუქტი ვერ შეირჩა, კვირაში მაქსიმუმ ერთხელ გამოჩნდება აქტიური კატეგორიის პოსტი.</p>
+      <button disabled={!active&&(error||process.env.VERCEL_ENV!=="production")} className={button} name="action" value={active?"off":"on"}>{active?"განრიგის შეჩერება":"დღიური განრიგის ჩართვა"}</button></form>
     </section>
     <section aria-label="არხების მდგომარეობა" className="grid gap-3 md:grid-cols-3">{rows.map(r=><article className="min-w-0 space-y-2 rounded-3xl bg-white p-5 text-sm" key={r.channel}>
       <h2 className="text-lg font-semibold">{r.channel}</h2><p>{r.state}</p><p className="break-words text-xs leading-5 text-neutral-600">{r.entry}<br/>{r.detail}</p>
@@ -91,7 +93,7 @@ export default async function Catalog({searchParams}:{searchParams:Promise<{resu
       <Image unoptimized className="aspect-square w-full rounded-2xl object-contain" src={preview.src} width={480} height={480} alt={preview.title}/>
       <div className="min-w-0 space-y-4"><h2 className="text-lg font-semibold">Instagram · {date}</h2>
       <p className="whitespace-pre-line break-words text-sm leading-6">{preview.caption}</p>
-      <Link className="inline-block text-sm underline" href={"/product/"+preview.slug}>პროდუქტის ნახვა</Link>
+      <Link className="inline-block text-sm underline" href={(preview.collection?"/shop/":"/product/")+preview.slug}>{preview.collection?"კატეგორიის ნახვა":"პროდუქტის ნახვა"}</Link>
       {active&&ready&&<form action={control}><input name="fingerprint" value={preview.hash} type="hidden"/><button className={button} name="action" value="launch">დღევანდელი პოსტის ახლა გამოქვეყნება Instagram-ზე</button></form>}
       </div>
     </section>:!error?<p>შესაფერისი ნივთი დღეს ვერ მოიძებნა. შეუმოწმებელი პოსტი არ გამოქვეყნდება.</p>:null}
