@@ -1,16 +1,18 @@
 "use server";
 
+import { replayedOrderIds } from "./replay-guard";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requirePermission } from "@/lib/supabase/server";
 import { uuidPattern, workflowErrorMessage } from "@/lib/production/manual-workflow";
 import {
+  BOG_CALLBACK_PUBLIC_KEY,
   minorToAmount,
   parseBogPaymentDetails,
   sanitizeBogPaymentDetails,
 } from "@/lib/payments/bog-core";
-import { BogPaymentError, getBogPaymentDetails } from "@/lib/payments/bog";
+import { BogPaymentError, getBogCallbackPublicKey, getBogPaymentDetails, getBogReturnUrls, getBogHoomaPlusReturnUrls } from "@/lib/payments/bog";
 
 const field = (formData: FormData, name: string) => String(formData.get(name) ?? "").trim();
 
@@ -18,6 +20,7 @@ export type KanbanMoveInput = {
   orderId: string;
   targetStatus: "production_queued" | "ready_for_delivery" | "out_for_delivery" | "delivered";
   operationKey: string;
+  unfulfilledTracking?: string;
   courierName?: string;
   courierReference?: string;
 };
@@ -115,12 +118,12 @@ export async function reconcileBogPaymentAction(input: {
       }
       return {
         ok: true,
-        message: `BOG სტატუსია „${details.status}“, მაგრამ ხელმოწერილი callback არ მიგვიღია. შეკვეთა შემოწმებაზე შეჩერდა — ხელახლა ნუ გადაახდევინებ და BOG-ს callback-ის გამეორება მოსთხოვე.`,
+        message: `BOG სტატუსია „${details.status}“, შეკვეთა კვლავ შესამოწმებელია. ხელახლა ნუ გადაახდევინებ. მფლობელმა შეადაროს ქვითარი და ხელმოწერილი შეტყობინებების ისტორია.`,
       };
     }
     return {
       ok: true,
-      message: `BOG receipt შემოწმდა: სტატუსია „${details.status}“. გადახდის სტატუსი არ შეცვლილა; ხელმოწერილ callback-ს ველოდებით.`,
+      message: `BOG receipt შემოწმდა: სტატუსია „${details.status}“. გადახდის მიმდინარე სტატუსი შეკვეთის ბარათზეა.`,
     };
   } catch (error) {
     console.error("BOG_ADMIN_RECEIPT_FETCH_FAILED", {
@@ -142,7 +145,7 @@ export async function moveOrderKanbanAction(input: KanbanMoveInput): Promise<Kan
   if (!admin) return { ok: false, message: "Supabase-ის server კავშირი ჯერ არ არის გამართული." };
   const { data: order, error: readError } = await admin
     .from("orders")
-    .select("id,fulfillment_status,payment_status,test_mode")
+    .select("id,tracking_code,fulfillment_status,payment_status,test_mode")
     .eq("id", input.orderId)
     .maybeSingle();
   if (readError || !order) return { ok: false, message: "შეკვეთა ვერ მოიძებნა ან უკვე შეიცვალა." };
@@ -168,6 +171,14 @@ export async function moveOrderKanbanAction(input: KanbanMoveInput): Promise<Kan
   };
   let successMessage = "სტატუსი განახლდა.";
   if (input.targetStatus === "production_queued") {
+    if (!order.test_mode) {
+      const replay = await replayedOrderIds(admin, [input.orderId]);
+      if (!replay) return { ok: false, message: "გადახდის ისტორია ვერ შემოწმდა." };
+      if (replay.has(order.id) && (profile.role !== "owner" || !order.tracking_code
+          || input.unfulfilledTracking !== order.tracking_code)) {
+        return { ok: false, message: "დაგვიანებული გადახდაა. მფლობელმა უნდა გადაამოწმოს, რომ შეკვეთა ჯერ არ დამზადებულა." };
+      }
+    }
     rpcName = "confirm_order_for_manual_production";
     successMessage = "შეკვეთა დადასტურდა და წარმოების სამუშაოები შეიქმნა.";
   } else if (input.targetStatus === "ready_for_delivery") {
@@ -205,6 +216,10 @@ export async function confirmOrderForProductionAction(formData: FormData) {
   const admin = createAdminClient() as any;
   if (!admin) redirect("/admin/orders?error=" + encodeURIComponent("Supabase-ის server კავშირი ჯერ არ არის გამართული."));
 
+  const replay = await replayedOrderIds(admin, [orderId]);
+  if (!replay || replay.has(orderId)) {
+    redirect("/admin/orders?error=" + encodeURIComponent("მფლობელმა უნდა გადაამოწმოს გადახდა და წარმოების ისტორია."));
+  }
   const { error } = await admin.rpc("confirm_order_for_manual_production", {
     requested_order_id: orderId,
     actor_profile_id: profile.id,
@@ -215,4 +230,33 @@ export async function confirmOrderForProductionAction(formData: FormData) {
 
   refreshOrderWorkflow();
   redirect("/admin/production?notice=" + encodeURIComponent("შეკვეთა დადასტურდა — წარმოების სამუშაოები რიგშია."));
+}
+
+// A read-only connectivity check. No request credentials, bank calls, order
+// IDs or signatures. Fixed destinations, no redirects and no user-supplied URL.
+export async function checkBogRoutesAction(): Promise<string> {
+  const profile = await requirePermission("orders.manage");
+  if (!profile || profile.role !== "owner") return "შემოწმება მხოლოდ მფლობელს შეუძლია.";
+  if (process.env.VERCEL_ENV !== "production") return "შემოწმება ხელმისაწვდომია მხოლოდ მოქმედ საიტზე.";
+  const paths = ["/api/payments/bog/callback", "/api/payments/bog/hooma-plus/callback"];
+  const canonical = paths.map(path => "https://hooma.ge" + path);
+  const configured = [getBogReturnUrls("").callbackUrl, getBogHoomaPlusReturnUrls("").callbackUrl];
+  const results = await Promise.all(["hooma.ge", "www.hooma.ge"].flatMap(host => paths.map(async path => {
+    const endpoint = host + path;
+    try {
+      const response = await fetch("https://" + endpoint, {
+        method: "POST", redirect: "manual", cache: "no-store", credentials: "omit",
+        signal: AbortSignal.timeout(7000),
+      });
+      const direct = response.status === 400 && !response.headers.has("location") &&
+        (await response.json().catch(() => null))?.received === false;
+      return endpoint + " · " + (direct ? "პირდაპირი პასუხი (400)" : "შესამოწმებელია, HTTP " + response.status);
+    } catch { return endpoint + " · კავშირი ვერ დამყარდა"; }
+  })));
+  const sameKey = getBogCallbackPublicKey().replace(/\s/g, "") === BOG_CALLBACK_PUBLIC_KEY.replace(/\s/g, "");
+  return [
+    configured.every((url, index) => url === canonical[index]) ? "ახალი გადახდების მისამართი სწორია." : "გადაამოწმე ძირითადი დომენი.",
+    sameKey ? "საჯარო გასაღები ემთხვევა კოდში მითითებულს." : "საჯარო გასაღები განსხვავდება. შეადარე ბანკის გასაღებს.",
+    ...results, "ცარიელ მოთხოვნაზე პასუხი ამოწმებს მისამართს. ბანკის ხელმოწერა ცალკე დასადასტურებელია.",
+  ].join("\n");
 }

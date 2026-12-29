@@ -24,6 +24,8 @@ export type OperationsKanbanCard = {
   address: string;
   mapUrl: string | null;
   paymentReady: boolean;
+  replayReview: boolean;
+  canConfirmUnfulfilled: boolean;
   paymentStatus: string;
   cancellationStatus: "processing" | "refund_submitted" | "submission_failed" | "review_required" | "refunded" | null;
   operationalRefundHold: boolean;
@@ -71,6 +73,7 @@ export function OrderOperationsKanban({ cards, canMove }: { cards: OperationsKan
   const [pendingMove, setPendingMove] = useState<{ card: OperationsKanbanCard; target: TargetStatus } | null>(null);
   const [courierName, setCourierName] = useState("");
   const [courierReference, setCourierReference] = useState("");
+  const [trackingCheck, setTrackingCheck] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -82,6 +85,10 @@ export function OrderOperationsKanban({ cards, canMove }: { cards: OperationsKan
       const productionLocked = ["production_queued", "in_production"].includes(card.fulfillmentStatus);
       return setMessage({ ok: false, text: productionLocked ? "ეს ეტაპი იცვლება რეალური print job-ის მინიჭების, დაწყებისა და დასრულების მიხედვით. გახსენი წარმოების დეტალები." : "ბარათი მხოლოდ უშუალოდ შემდეგ დასაშვებ ეტაპზე გადაიტანე." });
     }
+    if (card.replayReview && !card.canConfirmUnfulfilled) {
+      return setMessage({ ok: false, text: "მფლობელმა უნდა გადაამოწმოს შეკვეთის ჩაბარება." });
+    }
+    setTrackingCheck("");
     setConfirmed(false);
     setCourierName("");
     setCourierReference("");
@@ -97,9 +104,11 @@ export function OrderOperationsKanban({ cards, canMove }: { cards: OperationsKan
 
   const submitMove = () => {
     if (!pendingMove || !confirmed) return;
+    if (pendingMove.card.replayReview && trackingCheck !== pendingMove.card.label.slice(1)) return;
     startTransition(async () => {
       const result = await moveOrderKanbanAction({
         orderId: pendingMove.card.id,
+        unfulfilledTracking: pendingMove.card.replayReview ? trackingCheck : undefined,
         targetStatus: pendingMove.target,
         operationKey: crypto.randomUUID(),
         courierName,
@@ -142,7 +151,7 @@ export function OrderOperationsKanban({ cards, canMove }: { cards: OperationsKan
                 <div className="flex items-start justify-between gap-3 px-2 py-2"><div><h2 className="font-semibold">{column.title}</h2><p className="mt-1 text-xs text-hooma-muted">{column.caption}</p></div><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-semibold">{columnCards.length}</span></div>
                 <div className="mt-2 min-h-36 space-y-3">
                   {columnCards.map((card) => {
-                    const target = card.paymentReady && !card.operationalRefundHold
+                    const target = card.paymentReady && !card.operationalRefundHold && (!card.replayReview || card.canConfirmUnfulfilled)
                       ? expectedTarget[card.fulfillmentStatus]
                       : undefined;
                     const productionLocked = ["production_queued", "in_production"].includes(card.fulfillmentStatus);
@@ -176,6 +185,7 @@ export function OrderOperationsKanban({ cards, canMove }: { cards: OperationsKan
                             <p className="mt-1">{card.operationalRefundHold ? "თანხის დაბრუნება ან შეუთავსებელი მდგომარეობა დაფიქსირდა, მაგრამ ფიზიკური წარმოების ეტაპი ავტომატურად არ შეცვლილა. დაუყოვნებლივ გადაამოწმე წარმოება და მხარდაჭერის ჩანაწერი." : refundNeedsReview ? "შეკვეთა წარმოებიდან დაბლოკილია. გადაამოწმე დაბრუნების მოთხოვნა მხარდაჭერის პროცესით." : refundComplete ? "BOG-ის დაცული callback-ით სრული დაბრუნება დადასტურებულია." : "შეკვეთა წარმოებიდან დაბლოკილია; საბანკო დაბრუნება ჯერ მუშავდება."}</p>
                           </div>
                         ) : null}
+                        {card.replayReview && <p className="mt-3 rounded-xl bg-amber-100 p-3 text-xs leading-5 text-amber-950">გადაამოწმე ჩაბარება. უკვე დამზადებული შეკვეთა მეორედ არ დაბეჭდო. წარმოების დადასტურება მხოლოდ მფლობელს შეუძლია.</p>}
                         {card.canReconcile ? <button type="button" onClick={() => reconcilePayment(card)} disabled={isPending} className="mt-3 w-full rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50">BOG receipt-ის შემოწმება</button> : null}
                         {target ? <button onClick={() => requestMove(card, target)} className="mt-3 w-full rounded-xl border border-hooma-text/10 px-3 py-2 text-xs font-semibold transition hover:bg-hooma-text hover:text-white">შემდეგ ეტაპზე გადატანა →</button> : card.operationalRefundHold ? <p className="mt-3 text-[11px] font-semibold leading-5 text-red-800">ჩვეულებრივი ეტაპის შეცვლა დაბლოკილია ოპერაციული შემოწმების დასრულებამდე.</p> : productionLocked ? <p className="mt-3 text-[11px] leading-5 text-hooma-muted">სტატუსი ავტომატურად შეიცვლება print job-ის რეალური მოქმედებით.</p> : null}
                       </article>
@@ -189,7 +199,11 @@ export function OrderOperationsKanban({ cards, canMove }: { cards: OperationsKan
         </div>
       </div>
 
-      {pendingMove ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true"><div className="w-full max-w-lg rounded-[1.75rem] bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold text-hooma-accent">{pendingMove.card.label}</p><ModalCopy target={pendingMove.target} /></div><button onClick={() => setPendingMove(null)} disabled={isPending} className="rounded-full border border-hooma-text/10 p-2"><X size={18} /></button></div>{pendingMove.target === "out_for_delivery" ? <div className="mt-5 grid gap-4"><label className="text-sm font-semibold">საკურიერო კომპანია<input value={courierName} onChange={(event) => setCourierName(event.target.value)} placeholder="მაგ. Hooma Courier" className="mt-2 w-full rounded-xl border border-hooma-text/10 px-3 py-2.5 font-normal outline-none focus:border-hooma-accent" /></label><label className="text-sm font-semibold">კურიერის კოდი (თუ არის)<input value={courierReference} onChange={(event) => setCourierReference(event.target.value)} className="mt-2 w-full rounded-xl border border-hooma-text/10 px-3 py-2.5 font-normal outline-none focus:border-hooma-accent" /></label></div> : null}<label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-hooma-text/10 bg-hooma-background p-4 text-sm leading-6"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1" /><span>ვადასტურებ, რომ ეს ეტაპი რეალურად შესრულებულია და ცვლილება შეიძლება ჩაიწეროს ოპერატორის მოქმედებად.</span></label><div className="mt-5 flex justify-end gap-2"><button onClick={() => setPendingMove(null)} disabled={isPending} className="rounded-full border border-hooma-text/10 px-5 py-2.5 text-sm font-semibold">გაუქმება</button><button onClick={submitMove} disabled={!confirmed || isPending} className="inline-flex items-center gap-2 rounded-full bg-hooma-text px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40">{pendingMove.target === "out_for_delivery" ? <Truck size={16} /> : <CheckCircle2 size={16} />}{isPending ? "ინახება..." : "დადასტურება"}</button></div></div></div> : null}
+      {pendingMove ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4" role="dialog" aria-modal="true"><div className="w-full max-w-lg rounded-[1.75rem] bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold text-hooma-accent">{pendingMove.card.label}</p><ModalCopy target={pendingMove.target} />
+      {pendingMove.card.replayReview && <label className="mt-4 block text-sm font-medium text-amber-900">
+        მხოლოდ იმ შემთხვევაში, თუ შეკვეთა ჯერ არ დამზადებულა, ჩაწერე მისი ნომერი # ნიშნის გარეშე.
+        <input value={trackingCheck} autoComplete="off" onChange={event => setTrackingCheck(event.target.value.trim().toUpperCase())} className="mt-2 block w-full rounded-xl border px-3 py-2" />
+      </label>}</div><button onClick={() => setPendingMove(null)} disabled={isPending} className="rounded-full border border-hooma-text/10 p-2"><X size={18} /></button></div>{pendingMove.target === "out_for_delivery" ? <div className="mt-5 grid gap-4"><label className="text-sm font-semibold">საკურიერო კომპანია<input value={courierName} onChange={(event) => setCourierName(event.target.value)} placeholder="მაგ. Hooma Courier" className="mt-2 w-full rounded-xl border border-hooma-text/10 px-3 py-2.5 font-normal outline-none focus:border-hooma-accent" /></label><label className="text-sm font-semibold">კურიერის კოდი (თუ არის)<input value={courierReference} onChange={(event) => setCourierReference(event.target.value)} className="mt-2 w-full rounded-xl border border-hooma-text/10 px-3 py-2.5 font-normal outline-none focus:border-hooma-accent" /></label></div> : null}<label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-hooma-text/10 bg-hooma-background p-4 text-sm leading-6"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1" /><span>ვადასტურებ, რომ ეს ეტაპი რეალურად შესრულებულია და ცვლილება შეიძლება ჩაიწეროს ოპერატორის მოქმედებად.</span></label><div className="mt-5 flex justify-end gap-2"><button onClick={() => setPendingMove(null)} disabled={isPending} className="rounded-full border border-hooma-text/10 px-5 py-2.5 text-sm font-semibold">გაუქმება</button><button onClick={submitMove} disabled={!confirmed || isPending || (pendingMove.card.replayReview && trackingCheck !== pendingMove.card.label.slice(1))} className="inline-flex items-center gap-2 rounded-full bg-hooma-text px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40">{pendingMove.target === "out_for_delivery" ? <Truck size={16} /> : <CheckCircle2 size={16} />}{isPending ? "ინახება..." : "დადასტურება"}</button></div></div></div> : null}
     </div>
   );
 }

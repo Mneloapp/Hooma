@@ -1,4 +1,5 @@
 import "server-only";
+import { bogCallbackOrigin } from "./bog-callback";
 
 import {
   BOG_CALLBACK_PUBLIC_KEY,
@@ -38,7 +39,7 @@ function canonicalOrigin() {
   if (!raw) return null;
   try {
     const url = new URL(raw);
-    if (url.protocol !== "https:") return null;
+    if (url.protocol !== "https:" || url.username || url.password) return null;
     return url.origin;
   } catch {
     return null;
@@ -109,7 +110,7 @@ export function getBogReturnUrls(orderId: string) {
   fail.searchParams.set("order", orderId);
   fail.searchParams.set("return", "fail");
   return {
-    callbackUrl: new URL("/api/payments/bog/callback", origin).toString(),
+    callbackUrl: new URL("/api/payments/bog/callback", bogCallbackOrigin(origin)).toString(),
     successUrl: success.toString(),
     failUrl: fail.toString(),
   };
@@ -125,7 +126,7 @@ export function getBogHoomaPlusReturnUrls(purchaseId: string) {
   fail.searchParams.set("purchase", purchaseId);
   fail.searchParams.set("return", "fail");
   return {
-    callbackUrl: new URL("/api/payments/bog/hooma-plus/callback", origin).toString(),
+    callbackUrl: new URL("/api/payments/bog/hooma-plus/callback", bogCallbackOrigin(origin)).toString(),
     successUrl: success.toString(),
     failUrl: fail.toString(),
   };

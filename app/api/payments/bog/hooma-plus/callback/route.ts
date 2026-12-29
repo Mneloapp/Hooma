@@ -1,3 +1,4 @@
+import { readBogCallbackReceipt } from "@/lib/payments/bog-callback";
 import { NextResponse } from "next/server";
 import {
   minorToAmount,
@@ -76,6 +77,7 @@ export async function POST(request: Request) {
     return json({ received: false }, 400);
   }
 
+  if (!asRecord(callback)) return json({ received: false }, 400);
   const callbackBody = asRecord(callback.body);
   const callbackOrderId = typeof callbackBody?.order_id === "string"
     ? callbackBody.order_id.trim()
@@ -91,8 +93,15 @@ export async function POST(request: Request) {
   try {
     // A valid raw signature proves callback provenance. The freshly fetched
     // receipt is still the authority for status, amount, currency and method.
-    const receipt = await getBogPaymentDetails(callbackOrderId);
-    const details = parseBogPaymentDetails(receipt);
+    const details = await readBogCallbackReceipt(
+      {
+        orderId: callbackOrderId,
+        externalOrderId: callbackBody?.external_order_id,
+        status: asRecord(callbackBody?.order_status)?.key,
+      },
+      async () => parseBogPaymentDetails(await getBogPaymentDetails(callbackOrderId)),
+      error => error instanceof BogPaymentError && error.retryable && error.status !== 429,
+    );
     if (!details || details.orderId !== callbackOrderId || !uuidPattern.test(details.externalOrderId)) {
       return json({ received: false }, 502);
     }
@@ -124,7 +133,6 @@ export async function POST(request: Request) {
     });
     if (error) {
       console.error("BOG_HOOMA_PLUS_CALLBACK_RECONCILIATION_FAILED", {
-        providerOrderId: details.orderId,
         code: error.code ?? null,
       });
       return json({ received: false }, 503);
@@ -133,7 +141,6 @@ export async function POST(request: Request) {
     const result = asRecord(data);
     if (result?.processing_status === "manual_review") {
       console.error("BOG_HOOMA_PLUS_CALLBACK_REQUIRES_REVIEW", {
-        providerOrderId: details.orderId,
         reason: result.failure_reason ?? null,
       });
     }
@@ -141,7 +148,6 @@ export async function POST(request: Request) {
   } catch (error) {
     const retryable = error instanceof BogPaymentError ? error.retryable : true;
     console.error("BOG_HOOMA_PLUS_CALLBACK_RECEIPT_FAILED", {
-      providerOrderId: callbackOrderId,
       retryable,
     });
     return json({ received: false }, retryable ? 503 : 502);
