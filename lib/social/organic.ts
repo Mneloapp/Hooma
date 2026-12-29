@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { supabaseUrl } from "@/lib/supabase/config";
 import { isApprovedSource } from "@/lib/storefront-source";
-import { channels, copyFor, digest, localSlot, photoKey, rank, sign, suitable, validImage, validSignature, type Card, type Channel } from "./organic-policy";
+import { editorialDates, publicCredit, channels, copyFor, digest, localSlot, photoKey, rank, sign, suitable, validImage, validSignature, type Card, type Channel } from "./organic-policy";
 import { enabled, prepareNetwork, pollPhoto, type Result } from "./organic-providers";
 import { SOCIAL_STAGING_BUCKET } from "./staging";
 import { TIKTOK_MEDIA_PROXY_PREFIX } from "./tiktok-media-delivery";
@@ -51,41 +51,56 @@ export async function campaign() {
   return p.actor===data.actor_id && p.active===true;
 }
 type Pick = {card:Card; creator:string; caption:string};
-async function eligible(card:Card, channel:Channel,date:string):Promise<Pick|null>{
+type Stats=Record<string,number>;
+async function eligible(card:Card, channel:Channel,date:string,stats?:Stats):Promise<Pick|null>{
+  function reject(reason:string){
+    if(stats)stats[reason]=(stats[reason]||0)+1;
+    return null;
+  }
   const client=db();
   const id=card.product_id;
   const [product,source,variant,visible]=await Promise.all([
-    client.from("products").select("id,slug,name_ka,hero_image,base_price,sale_price").eq("id",id).eq("status","active")
+    client.from("products").select("id,slug,hooma_name,name_ka,hero_image,base_price,sale_price").eq("id",id).eq("status","active")
       .eq("production_status","approved").not("catalog_audit_applied_at","is",null).maybeSingle(),
-    client.from("product_sources").select("platform,creator_name,license_status,verified_at,source_url,commercial_use_allowed,media_use_allowed")
+    client.from("product_sources").select("platform,creator_name,license_name,license_url,license_status,verified_at,source_url,commercial_use_allowed,media_use_allowed")
       .eq("product_id",id).limit(2),
     client.from("product_variants").select("price").eq("product_id",id).eq("is_active",true),
     client.from("storefront_product_cards").select(columns).eq("product_id",id).maybeSingle(),
   ]);
   if([product,source,variant,visible].some(q=>q.error))throw new Error("CATALOG");
   const row=product.data, s=source.data?.[0], v=visible.data;
-  if(!row || !v || source.data?.length!==1 || !s || !isApprovedSource(s)
-    || !suitable(v,supabaseUrl) || v.slug!==card.slug || v.name_ka!==card.name_ka || v.hero_image!==card.hero_image
-    || row.name_ka!==v.name_ka || row.hero_image!==v.hero_image || row.slug!==v.slug
-    || !variant.data?.some(x=>Number(x.price??row.sale_price??row.base_price)>0))return null;
-  const creator=s.platform==="hooma"?"":String(s.creator_name??"").trim();
-  if (s.platform!=="hooma" && (!/^[\p{L}\p{N} _.-]{1,60}$/u.test(creator)||/www\.|\.com|unknown|anonymous|makerworld|\d{7}/i.test(creator)))return null;
+  if(!row || !v)return reject("active");
+  if(source.data?.length!==1 || !s || !isApprovedSource(s))return reject("source");
+  if(!suitable(v,supabaseUrl) || v.slug!==card.slug || v.name_ka!==card.name_ka || v.hero_image!==card.hero_image
+    || (row.name_ka||row.hooma_name)!==v.name_ka || row.hero_image!==v.hero_image || row.slug!==v.slug)return reject("match");
+  if(!variant.data?.some(x=>Number(x.price??row.sale_price??row.base_price)>0))return reject("variant");
+  const creator=publicCredit(s);
+  if(creator===null)return reject("credit");
   return {card,creator,caption:copyFor(card,channel,date,creator)};
 }
-export async function choose(date:string,channel:Channel,events:Event[]){
+export async function choose(date:string,channel:Channel,events:Event[],stats:Stats={}){
   const client=db();
-  const [catalog,legacy]=await Promise.all([
-    client.from("storefront_product_cards").select(columns).in("category_slug",["household","art","fashion","tools","hobbies-diy"])
-      .gt("price",0).order("storefront_published_at",{ascending:false}).order("product_id").limit(900),
+  const words=["სანიშნე","გასაღებ","კაბელ","სადენ","საკალმე","ფანქრ","სამკაულ","ყურსასმენ","ქოთან","ლარნაკ","საყვავილე","სადგამ","დამჭერ","ორგანაიზერ","სასაპნ","სალფეთქ","ვაზა"];
+  const [catalog,featured,legacy]=await Promise.all([
+    client.from("storefront_product_cards").select(columns).or(words.map(w=>"name_ka.ilike.*"+w+"*").join(","))
+      .gt("price",0).order("storefront_published_at",{ascending:false}).order("product_id").limit(250),
+    client.from("storefront_product_cards").select(columns).in("slug",Object.values(editorialDates)),
     client.from("social_publish_jobs").select("product_id,state,scheduled_at").eq("provider",channel)
       .gte("scheduled_at",new Date(Date.now()-30*dayMs).toISOString()).neq("state","cancelled").limit(200)
   ]);
-  if(catalog.error||legacy.error) throw new Error("CATALOG");
-  if(legacy.data.some(j=>localSlot(new Date(j.scheduled_at)).date===date))return null;
+  if(catalog.error||legacy.error||featured.error) throw new Error("CATALOG");
+  if(legacy.data.some(j=>localSlot(new Date(j.scheduled_at)).date===date)
+    || (channel==="facebook" && ["2026-12-29","2026-12-30"].includes(date))){stats.reserved=1;return null;}
   const omitted=new Set<string>([...events.filter(e=>e.status!=="blocked"&&e.date!==date).map(e=>e.product),...legacy.data.map(j=>j.product_id)]);
-  const candidates=rank(catalog.data.filter(c=>suitable(c,supabaseUrl)),date,omitted);
-  for(let i=0;i<Math.min(candidates.length,20);i+=4){
-    const results=await Promise.all(candidates.slice(i,i+4).map(c=>eligible(c,channel,date)));
+  const cards=Array.from(new Map([...catalog.data,...featured.data].map(c=>[c.product_id,c])).values());
+  stats.cards=cards.length;
+  stats.images=cards.filter(c=>validImage(c.hero_image,supabaseUrl)).length;
+  const candidates=rank(cards.filter(c=>suitable(c,supabaseUrl)),date,omitted);
+  stats.candidates=candidates.length;
+  const priority=editorialDates[date];
+  if(priority)candidates.sort((a,b)=>Number(b.slug===priority)-Number(a.slug===priority));
+  for(let i=0;i<Math.min(candidates.length,16);i+=4){
+    const results=await Promise.all(candidates.slice(i,i+4).map(c=>eligible(c,channel,date,stats)));
     const choice=results.find(x=>x!==null);
     if(choice)return choice;
   }
@@ -181,7 +196,8 @@ async function publish(channel:Channel,date:string,expected?:string) {
     stage="receipt";
     await log({...event,...result,stage});
     return result.status;
-  }catch{
+  }catch(error){
+    if(error instanceof Error && /^(PROVIDER_\d{3}(_\d{1,10})?|DUPLICATE|PREFLIGHT|CONTAINER(_TIMEOUT)?|RECEIPT|INSTAGRAM_CONNECTION_(INVALID|UNAVAILABLE)|INSTAGRAM_ACTIVATION_RECEIPT_MISSING:[A-Z_]+)$/.test(error.message))stage+="/"+error.message;
     const status=claimed?"uncertain":"blocked";
     try {await log({...event,stage,status});} catch {return "audit_error";}
     return status+"_"+stage;

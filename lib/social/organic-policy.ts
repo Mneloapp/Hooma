@@ -37,6 +37,21 @@ export function validImage(raw: string, origin: string) {
   } catch { return false; }
 }
 
+// A catalog import can have verified reuse rights without a public byline (e.g. CC0).
+// Never infer permission from the name, or put arbitrary source text in the caption.
+export function publicCredit(source:{platform:string;creator_name:string|null;license_name:string|null;license_url:string|null}){
+  if(source.platform==="hooma")return "";
+  const license=[source.license_name,source.license_url].join(" ").toLowerCase().replace(/no attribution required/g,"creator permission");
+  if(/non[ -]?commercial|personal use|attribution|creativecommons\.org\/licenses\/by|\bby(?:[-_ ]|$)|\bnc\b|არაკომერც|ავტორის მითითებ/.test(license))return null;
+  const name=source.creator_name?.trim()||"";
+  if(/^[\p{L}\p{N} _.-]{1,60}$/u.test(name)&&!/www\.|\.[a-z]{2,}|unknown|anonymous|makerworld|\d{7}/i.test(name))return name;
+  return /cc[ -]?0\b|public[ -]?domain|zero\/1\.0|creator permission|commercial permission|written permission|no attribution required|ნებართვ/.test(license)?"":null;
+}
+export const editorialDates:Record<string,string>={
+  "2026-12-29":"hooma-product-3069734",
+  "2026-12-30":"hooma-product-3095373",
+  "2026-12-31":"hooma-product-3057764",
+};
 // Select only practical everyday objects. Copy comes from this reviewed library, never arbitrary descriptions.
 const themes: [RegExp, string, string][] = [
   [/სანიშნე/, "წიგნს რომ დახურავ, რით ინიშნავ გვერდს?", "რომელ წიგნში ჩადებდი ამ სანიშნეს?"],
@@ -70,11 +85,11 @@ export function rank(cards: Card[], date: string, recent: Set<string>) {
 export function copyFor(card: Card, channel: Channel, date: string, creator: string) {
   const theme = themes.find(([r])=>r.test(card.name_ka));
   if (!theme) throw new Error("NO_THEME");
-  const hook = theme[1 + (parseInt(digest(date+card.slug)[0],16)%2)];
+  const hook = (card.slug==="hooma-product-3069734"&&card.name_ka==="ოკეანის სანიშნე"?"თევზები, ვეშაპი თუ რვაფეხა? რომელ სანიშნეს ჩადებდი წიგნში, რომელსაც ახლა კითხულობ?":null) ?? theme[1 + (parseInt(digest(date+card.slug)[0],16)%2)];
   const url = "https://hooma.ge/product/"+card.slug+"?utm_source="+channel+"&utm_medium=organic_social&utm_campaign=everyday";
   const credit = creator ? "\n\nდიზაინის ავტორი — "+creator : "";
   if (channel==="facebook") return hook+"\n\n"+card.name_ka+"\nფასი და შეკვეთა 👇\n"+url+credit;
-  const search = "ფასისა და შეკვეთისთვის მოძებნე „"+card.name_ka+"“ საიტზე hooma.ge";
+  const search = "ფასის სანახავად და შესაკვეთად მოძებნე „"+card.name_ka+"“ საიტზე hooma.ge";
   return hook+"\n\n"+search+credit+(channel==="instagram"?"\n\n#Hooma #ყოველდღიურინივთები":"");
 }
 export function tiktokPayload(id:string, url:string, title:string, caption:string, disable:boolean) {

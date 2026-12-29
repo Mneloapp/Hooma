@@ -22,7 +22,10 @@ async function send(url: string, headers: Record<string,string>, body?: URLSearc
   const res = await fetch(url, {
     method:body?"POST":"GET", headers, body, redirect:"error", cache:"no-store",signal:AbortSignal.timeout(9000),
   });
-  if(!res.ok) throw new Error("PROVIDER_"+res.status);
+  if(!res.ok) {
+    const code=(await res.json().catch(()=>null))?.error?.code;
+    throw new Error("PROVIDER_"+res.status+(Number.isSafeInteger(code)&&code>=0?"_"+code:""));
+  }
   const json = await res.json();
   if(!json || json.error) throw new Error("REJECTED");
   return json;
@@ -93,6 +96,7 @@ export async function prepareNetwork(channel:Channel, title:string, caption:stri
   ]);
   if(identity.username!=="hooma.ge" || quota.status!=="AVAILABLE" || !Array.isArray(feed.data))throw new Error("PREFLIGHT");
   for(const p of feed.data){
+    if(Date.parse(p.timestamp)<Date.now()-30*86400000)continue;
     if(typeof p.caption==="string" && (p.caption===caption||p.caption.includes("„"+title+"“")))throw new Error("DUPLICATE");
   }
   return {async sendPhoto(url,check){

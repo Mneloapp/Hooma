@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { copyFor, localSlot, photoKey, rank, sign, suitable, tiktokPayload, validSignature, validImage } from "./organic-policy";
+import { copyFor, publicCredit, localSlot, photoKey, rank, sign, suitable, tiktokPayload, validSignature, validImage } from "./organic-policy";
 import { isApprovedSource } from "../storefront-source";
 
 const origin="https://example.supabase.co";
@@ -45,4 +45,17 @@ test("short-lived media cannot authorize commands",()=>{
     assert(!validSignature(sign("photo","different"),sig));
     assert(!validSignature(sig,"x"));
   }finally{if(old===undefined)delete process.env.CRON_SECRET;else process.env.CRON_SECRET=old;}
+});
+
+test("an optional CC0 byline does not override rights or permit injection",()=>{
+  const src={platform:"makerworld",creator_name:null,license_name:"CC0 / Public Domain",license_url:null};
+  assert.equal(publicCredit(src),"");
+  assert.equal(publicCredit({...src,creator_name:"MakerWorld"}),"");
+  assert.equal(publicCredit({...src,creator_name:"Artist 5"}),"Artist 5");
+  assert.equal(publicCredit({...src,creator_name:"bad.xyz"}),"");
+  assert.equal(publicCredit({...src,license_name:null}),null);
+  assert.equal(publicCredit({...src,license_name:"CC BY",creator_name:"Artist"}),null);
+  assert.equal(publicCredit({...src,license_url:"https://creativecommons.org/licenses/by/4.0/"}),null);
+  assert.equal(publicCredit({...src,license_name:"Non-commercial"}),null);
+  assert.equal(publicCredit({...src,license_name:"Written permission"}),"");
 });
