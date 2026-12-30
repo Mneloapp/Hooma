@@ -7,6 +7,7 @@ import { ShelfControls } from "./ShelfControls";
 import { ArrowRight, MapPin, PackageCheck, Printer, ShieldCheck } from "lucide-react";
 import { catalogCategories } from "@/data/catalog";
 import type { ProductCardData } from "@/lib/product-card";
+import { RefreshButton } from "@/components/RetryPage";
 import { Button } from "@/components/Button";
 import { HomeCategoryHero } from "@/components/home/HomeCategoryHero";
 import { HomeProductShelf } from "@/components/home/HomeProductShelf";
@@ -18,7 +19,7 @@ const homepageCategories = [
   ...catalogCategories.filter((category) => category.slug === "3d-printer"),
 ];
 
-export function HomeStorefrontClient({ categoryProducts, dailyDealProducts, dailyDealDiscountPercent }: { categoryProducts: Record<string, ProductCardData[]>; dailyDealProducts: ProductCardData[]; dailyDealDiscountPercent: number }) {
+export function HomeStorefrontClient({ catalogUnavailable, categoryProducts, dailyDealProducts, dailyDealDiscountPercent }: { catalogUnavailable?: boolean; categoryProducts: Record<string, ProductCardData[]>; dailyDealProducts: ProductCardData[]; dailyDealDiscountPercent: number }) {
   const { language } = useLanguage();
   const georgian = language === "ka";
   const categories = useRef<HTMLUListElement>(null);
@@ -27,6 +28,12 @@ export function HomeStorefrontClient({ categoryProducts, dailyDealProducts, dail
     <div className="bg-hooma-background pb-16">
       <HomeCategoryHero />
       <div className="mx-auto max-w-[1480px] space-y-12 px-4 pt-7 sm:px-6 sm:pt-10 lg:px-8">
+        {catalogUnavailable && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-white p-5 text-sm">
+            {georgian ? "პროდუქტების სია დროებით მიუწვდომელია." : "Product listings are temporarily unavailable."}
+            <RefreshButton />
+          </div>
+        )}
         <section aria-labelledby="browse-categories">
           <div className="mb-5 flex items-center justify-between gap-3">
             <h2 id="browse-categories" className="text-xl font-semibold sm:text-2xl">{georgian ? "კატეგორიები" : "Categories"}</h2>

@@ -182,6 +182,7 @@ export async function saveDailyDealDiscountAction(formData: FormData): Promise<S
     revalidatePath("/");
     revalidatePath("/deals");
     revalidatePath("/deals/[slug]", "page");
+    revalidateStorefrontCatalog();
     return { ok: true, message: `${saved.daily_deal_discount_percent}% ფასდაკლება შენახულია; განახლდა დღევანდელი ${Number(updatedDealCount ?? 0)} შეთავაზება.`, data: saved as PricingProfileResult };
   } catch {
     return { ok: false, message: "ფასდაკლება უნდა იყოს 1%-დან 99.99%-მდე." };

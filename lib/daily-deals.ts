@@ -1,6 +1,7 @@
 import "server-only";
 
-import { cache } from "react";
+import { unstable_cache } from "next/cache";
+import { STOREFRONT_CATALOG_CACHE_TAG } from "@/lib/storefront-cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const DEFAULT_DAILY_DEAL_DISCOUNT_PERCENT = 50;
@@ -11,21 +12,6 @@ function validDiscountPercent(value: unknown) {
     ? discount
     : DEFAULT_DAILY_DEAL_DISCOUNT_PERCENT;
 }
-
-export const getDailyDealDiscountPercent = cache(async () => {
-  const admin = createAdminClient() as any;
-  if (!admin) return DEFAULT_DAILY_DEAL_DISCOUNT_PERCENT;
-  const { data, error } = await admin
-    .from("pricing_profiles")
-    .select("daily_deal_discount_percent")
-    .eq("is_default", true)
-    .maybeSingle();
-  if (error) {
-    console.error("[daily-deals] Failed to load the configured discount percent.", error.message);
-    return DEFAULT_DAILY_DEAL_DISCOUNT_PERCENT;
-  }
-  return validDiscountPercent(data?.daily_deal_discount_percent);
-});
 
 export type DailyDeal = {
   dealDate: string;
@@ -52,13 +38,23 @@ export function getTbilisiDate(date = new Date()) {
   }).format(date);
 }
 
-export async function getDailyDeals(): Promise<{ date: string; deals: DailyDeal[]; isPreview: boolean; discountPercent: number }> {
-  const date = getTbilisiDate();
-  const discountPercent = await getDailyDealDiscountPercent();
-  const admin = createAdminClient() as any;
-  if (!admin) return { date, deals: [], isPreview: true, discountPercent };
+type DailyOffers = { date: string; deals: DailyDeal[]; isPreview: boolean; discountPercent: number };
 
-  const loadToday = () => admin
+function emptyDeals(date: string, isPreview: boolean): DailyOffers {
+  return { date, deals: [], isPreview, discountPercent: DEFAULT_DAILY_DEAL_DISCOUNT_PERCENT };
+}
+
+async function loadDailyDeals(date: string): Promise<DailyOffers> {
+  const admin = createAdminClient() as any;
+  if (!admin) return emptyDeals(date, true);
+
+  // This RPC takes an advisory lock. Reconcile on a cache miss, sharing a
+  // single time budget with the read. Never publish unverified discounts.
+  const signal = AbortSignal.timeout(3000);
+  const activation = await admin.rpc("activate_daily_deals", { target_date: date }).abortSignal(signal);
+  if (activation.error) throw new Error("DEAL_REFRESH_UNAVAILABLE");
+
+  const { data, error } = await admin
     .from("daily_deal_items")
     .select(`
       deal_date,
@@ -85,23 +81,10 @@ export async function getDailyDeals(): Promise<{ date: string; deals: DailyDeal[
       )
     `)
     .eq("deal_date", date)
-    .order("position", { ascending: true });
-
-  // Reconcile before every customer-facing read. The database function is
-  // idempotent and removes hidden products, stale variants, and stale prices
-  // before refilling today's list.
-  const activation = await admin.rpc("activate_daily_deals", { target_date: date });
-  const activationError: { message: string } | null = activation.error;
-  if (activationError) {
-    console.error("[daily-deals] Failed to activate today's deals.", activationError.message);
-  }
-  const { data, error } = await loadToday();
-
-  if (error) {
-    console.error("[daily-deals] Failed to load today's deals.", error.message);
-    return { date, deals: [], isPreview: true, discountPercent };
-  }
-  if (!data?.length) return { date, deals: [], isPreview: Boolean(activationError), discountPercent };
+    .order("position", { ascending: true })
+    .abortSignal(signal);
+  if (error) throw new Error("DEAL_READ_UNAVAILABLE");
+  if (!data?.length) return emptyDeals(date, false);
 
   const deals = data.flatMap((row: any) => {
     const product = Array.isArray(row.products) ? row.products[0] : row.products;
@@ -127,6 +110,24 @@ export async function getDailyDeals(): Promise<{ date: string; deals: DailyDeal[
     } satisfies DailyDeal];
   });
 
-  if (!deals.length) return { date, deals: [], isPreview: Boolean(activationError), discountPercent };
-  return { date, deals, isPreview: false, discountPercent: deals[0]?.discountPercent ?? discountPercent };
+  if (!deals.length) return emptyDeals(date, false);
+  return { date, deals, isPreview: false, discountPercent: deals[0].discountPercent };
+}
+
+// Public display only. The Tbilisi date is part of the key, so yesterday's
+// offers can never roll over. Checkout still calculates prices on the server.
+const cachedDailyDeals = unstable_cache(loadDailyDeals, ["storefront-daily-deals-v1"], {
+  revalidate: 60,
+  tags: [STOREFRONT_CATALOG_CACHE_TAG],
+});
+
+export async function getDailyDeals(): Promise<DailyOffers> {
+  const date = getTbilisiDate();
+  try {
+    return await cachedDailyDeals(date);
+  } catch {
+    // A failed read must not replace a successful cache entry.
+    console.warn("[daily-deals] Offers temporarily unavailable.");
+    return emptyDeals(date, true);
+  }
 }

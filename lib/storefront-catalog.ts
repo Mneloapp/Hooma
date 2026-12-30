@@ -61,6 +61,7 @@ export type StorefrontCatalogPage = {
 };
 
 export type StorefrontHomeCards = {
+  unavailable?: boolean;
   categoryProducts: Record<string, ProductCardData[]>;
 };
 
@@ -203,7 +204,7 @@ async function loadStorefrontCatalogPage(options: StorefrontCatalogPageOptions =
     requested_sort: options.sort || "newest",
     requested_page: options.page || 1,
     requested_page_size: options.pageSize || 36,
-  });
+  }).abortSignal(AbortSignal.timeout(4000));
   if (error) {
     console.error("[storefront-catalog] Failed to load the requested catalog page.", error.message);
     throw new Error("CATALOG_PAGE_UNAVAILABLE");
@@ -233,7 +234,11 @@ export async function getStorefrontCatalogPage(options: StorefrontCatalogPageOpt
 
   // Search text is unbounded and user-specific, so shared caching is limited
   // to standard catalog/filter pages with a short, display-only TTL.
-  if (normalizedOptions.query) return loadStorefrontCatalogPage(normalizedOptions);
+  const unavailable = (error: unknown): StorefrontCatalogPage => {
+    if (!(error instanceof Error) || error.message !== "CATALOG_PAGE_UNAVAILABLE") throw error;
+    return { products: [], totalCount: 0, unavailable: true };
+  };
+  if (normalizedOptions.query) return loadStorefrontCatalogPage(normalizedOptions).catch(unavailable);
 
   const cacheKey = JSON.stringify(normalizedOptions);
   const tags = [STOREFRONT_CATALOG_CACHE_TAG];
@@ -242,7 +247,7 @@ export async function getStorefrontCatalogPage(options: StorefrontCatalogPageOpt
     () => loadStorefrontCatalogPage(normalizedOptions),
     ["storefront-catalog-page-v1", cacheKey],
     { revalidate: STOREFRONT_DISPLAY_CACHE_SECONDS, tags },
-  )();
+  )().catch(unavailable);
 }
 
 async function loadStorefrontHomeCards(perSection = 12): Promise<StorefrontHomeCards> {
@@ -252,14 +257,14 @@ async function loadStorefrontHomeCards(perSection = 12): Promise<StorefrontHomeC
     for (const card of (await localCards({})).products) (categoryProducts[card.categorySlug] ??= []).push(card);
     return {categoryProducts};
   }
-  if (!admin) return { categoryProducts: {} };
+  if (!admin) return { categoryProducts: {}, unavailable: true };
 
   const { data, error } = await admin.rpc("get_storefront_home_cards_v1", {
     requested_per_section: perSection,
-  });
+  }).abortSignal(AbortSignal.timeout(4000));
   if (error) {
     console.error("[storefront-catalog] Failed to load home catalog sections.", error.message);
-    return { categoryProducts: {} };
+    throw new Error("HOME_CARDS_UNAVAILABLE");
   }
 
   const categoryProducts: Record<string, ProductCardData[]> = {};
@@ -280,7 +285,7 @@ export async function getStorefrontHomeCards(perSection = 12): Promise<Storefron
       revalidate: STOREFRONT_DISPLAY_CACHE_SECONDS,
       tags: [STOREFRONT_HOME_CACHE_TAG, STOREFRONT_CATALOG_CACHE_TAG],
     },
-  )();
+  )().catch(() => ({ categoryProducts: {}, unavailable: true }));
 }
 
 async function loadStorefrontProductCardsByIds(productIds: string[]): Promise<ProductCardData[]> {
@@ -293,10 +298,11 @@ async function loadStorefrontProductCardsByIds(productIds: string[]): Promise<Pr
     .from("storefront_product_cards")
     .select(storefrontCardSelect())
     .in("product_id", uniqueIds)
-    .limit(uniqueIds.length);
+    .limit(uniqueIds.length)
+    .abortSignal(AbortSignal.timeout(2500));
   if (error) {
     console.error("[storefront-catalog] Failed to load requested product cards.", error.message);
-    return [];
+    throw new Error("DEAL_CARDS_UNAVAILABLE");
   }
 
   const cardsById = new Map(((data ?? []) as StorefrontCardRow[]).map((row) => [row.id, toStorefrontCard(row)]));
@@ -320,7 +326,7 @@ export async function getStorefrontProductCardsByIds(productIds: string[]): Prom
         ...uniqueIds.map(storefrontProductCacheTag),
       ],
     },
-  )();
+  )().catch(() => []);
 }
 
 async function loadStorefrontSitemap(): Promise<StorefrontSitemapCatalog> {
@@ -386,11 +392,12 @@ async function loadStorefrontProductBySlug(slug: string): Promise<Product | unde
   if (!admin && localPreview()) return (await import("@/data/products")).getProductBySlug(slug);
   if (!admin) return undefined;
 
+  const signal = AbortSignal.timeout(5000);
   const { data: cardRow, error: cardError } = await admin
     .from("storefront_product_cards")
     .select(storefrontCardSelect())
     .eq("slug", slug)
-    .maybeSingle();
+    .abortSignal(signal).maybeSingle();
   if (cardError) throw new Error("CATALOG_UNAVAILABLE");
   if (!cardRow) return undefined;
   const card = toStorefrontCard(cardRow as StorefrontCardRow);
@@ -403,17 +410,17 @@ async function loadStorefrontProductBySlug(slug: string): Promise<Product | unde
       .eq("status", "active")
       .eq("production_status", "approved")
       .not("catalog_audit_applied_at", "is", null)
-      .maybeSingle(),
+      .abortSignal(signal).maybeSingle(),
     admin
       .from("product_variants")
       .select("id,sku,size_label,layout_label,product_dimensions_cm,packing_dimensions_cm,gross_weight_kg,image,price,price_placeholder,available_colors,material,attributes,is_active")
       .eq("product_id", card.id)
-      .eq("is_active", true),
+      .eq("is_active", true).abortSignal(signal),
     admin
       .from("product_sources")
       .select("platform,creator_name,license_status,verified_at,source_url,commercial_use_allowed,media_use_allowed")
       .eq("product_id", card.id)
-      .in("license_status", ["verified", "not_required"]),
+      .in("license_status", ["verified", "not_required"]).abortSignal(signal),
   ]);
   if (rowError || variantError || sourceError) throw new Error("PRODUCT_UNAVAILABLE");
   if (!row) return undefined;

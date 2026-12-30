@@ -1,3 +1,4 @@
+import { isAuthUnavailable } from "@/lib/auth/availability";
 import { NextResponse } from "next/server";
 import { defaultAdminPath, isStaffRole, isUserRole } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
@@ -30,7 +31,12 @@ export async function GET(request: Request) {
   const checkout = signupReturn?.origin === new URL(origin).origin
     && signupReturn.pathname === "/auth/callback" && signupReturn.searchParams.get("next") === "/checkout";
   const requestedNext = checkout ? "/checkout" : safeNextPath(requestUrl.searchParams.get("next"));
-  const supabase = await createClient();
+  const supabase = await createClient({ interactiveAuth: true });
+  const unavailable = () => {
+    const retry = new URL("/login?error=unavailable", origin);
+    retry.searchParams.set("next", requestedNext);
+    return NextResponse.redirect(retry);
+  };
   const confirmationError = new URL("/login?error=confirmation", origin);
 
   if (!tokenHash || type !== "email" || !supabase) {
@@ -41,19 +47,22 @@ export async function GET(request: Request) {
     token_hash: tokenHash,
     type: "email",
   });
+  if (isAuthUnavailable(error)) return unavailable();
   if (error) return NextResponse.redirect(confirmationError);
 
-  const { data: userData } = await supabase.auth.getUser();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (isAuthUnavailable(userError)) return unavailable();
   if (!userData.user) return NextResponse.redirect(confirmationError);
 
-  const { data: profile } = await (supabase as any)
+  const { data: profile, error: profileError } = await (supabase as any)
     .from("profiles")
     .select("role,is_active")
     .eq("id", userData.user.id)
-    .single();
+    .maybeSingle();
 
+  if (profileError) return unavailable();
   if (!profile?.is_active || !isUserRole(profile.role)) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return NextResponse.redirect(new URL("/login?error=disabled", origin));
   }
 
