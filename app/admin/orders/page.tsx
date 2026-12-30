@@ -1,3 +1,4 @@
+import { BogRecoveryAlerts } from "./BogRecoveryAlerts";
 import { OperationsAutoRefresh } from "@/components/admin/OperationsAutoRefresh";
 import { replayedOrderIds } from "./replay-guard";
 import { BogReview } from "./BogReview";
@@ -273,6 +274,13 @@ export default async function AdminOrdersPage() {
 
       {orderError ? <p className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">შეკვეთების წაკითხვა ვერ მოხერხდა. შეამოწმე Supabase კავშირი და migrations.</p> : null}
       <OperationsAutoRefresh />
+      {profile?.role === "owner" && <BogRecoveryAlerts pending={paymentSessionOrders
+        .filter(order => order.payment_status === "unpaid")
+        .map(order => ({
+          code: order.tracking_code || order.id.slice(0, 8).toUpperCase(),
+          createdAt: order.created_at,
+          attempt: attemptByOrder.get(order.id),
+        }))} />}
       {profile?.role === "owner" && <BogReview entries={orders
         .filter(order => !order.test_mode && order.payment_status === "review_required")
         .map(order => ({

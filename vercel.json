@@ -219,6 +219,102 @@
     {
       "path": "/api/cron/social-publish",
       "schedule": "30 23 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 0 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 1 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 2 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 3 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 4 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 5 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 6 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 7 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 8 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 9 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 10 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 11 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 12 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 13 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 14 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 15 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 16 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 17 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 18 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 19 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 20 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 21 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 22 * * *"
+    },
+    {
+      "path": "/api/cron/bog-recovery",
+      "schedule": "9 23 * * *"
     }
   ]
 }

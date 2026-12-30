@@ -300,7 +300,9 @@ test("callback verifies raw bytes before deserializing JSON", () => {
   const deserialization = route.indexOf("JSON.parse(rawBody.toString");
   assert.ok(verification >= 0);
   assert.ok(deserialization > verification);
-  assert.match(route, /getBogPaymentDetails\(callbackOrderId\)/);
+  assert.match(route, /await rememberVerifiedCallback\(admin, verified\)[\s\S]*await processVerifiedCallback\(admin, verified/);
+  const worker = readFileSync(new URL("../lib/payments/bog-recovery.ts", import.meta.url), "utf8");
+  assert.match(worker, /getBogPaymentDetails\(event.bank_id\)[\s\S]*apply_bog_payment_result_v1/);
   assert.match(route, /request\.body\?\.getReader\(\)/);
   assert.doesNotMatch(route, /payment_status\s*[:=]\s*["']paid["']/);
 });

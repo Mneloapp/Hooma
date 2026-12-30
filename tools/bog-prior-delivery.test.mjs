@@ -65,5 +65,7 @@ test("manual evidence requires an authenticated owner and never sets paid or cre
   assert.match(action,/input.confirmed !== true/);
   assert.doesNotMatch(action,/apply_bog|print_jobs|payment_status|\.update\(/);
   const route=readFileSync(new URL("../app/api/payments/bog/callback/route.ts",import.meta.url),"utf8");
-  assert.match(route,/verifyBogCallbackSignature\(rawBody[\s\S]*apply_bog_payment_result_v1[\s\S]*after\(async[\s\S]*finishReportedDelivery\(admin/);
+  assert.match(route,/verifyBogCallbackSignature\(rawBody[\s\S]*await processVerifiedCallback\(admin, verified, task => after\(task\)/);
+  const worker=readFileSync(new URL("../lib/payments/bog-recovery.ts",import.meta.url),"utf8");
+  assert.match(worker,/apply_bog_payment_result_v1[\s\S]*finishReportedDelivery\(admin[\s\S]*if \(defer\) defer\(finish\)/);
 });
