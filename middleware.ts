@@ -1,3 +1,4 @@
+import { authFetch, isAuthUnavailable } from "@/lib/auth/availability";
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isSupabaseConfigured, supabasePublishableKey, supabaseUrl } from "@/lib/supabase/config";
@@ -17,17 +18,34 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
+  // Supabase can rotate a refresh token even if a later profile read fails.
+  // Keep its cookie changes on redirects and on the temporary error page.
+  const withSessionCookies = (result: NextResponse) => {
+    for (const cookie of response.cookies.getAll()) result.cookies.set(cookie);
+    result.headers.set("Cache-Control", "private, no-store");
+    return result;
+  };
+  const unavailable = () => withSessionCookies(new NextResponse(
+    `<!doctype html><html lang="ka"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Hooma</title><main style="font:16px/1.6 system-ui;color:#242724;max-width:32rem;margin:12vh auto;padding:1.5rem">
+    <strong>Hooma</strong><h1 style="font-size:1.4rem">ანგარიშის შემოწმება დროებით ვერ ხერხდება</h1>
+    <p>ცოტა ხანში ისევ სცადე.</p><p lang="en">We couldn’t verify your session. Please try again shortly.</p>
+    <a href="">თავიდან ცდა / Retry</a></main></html>`,
+    { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Retry-After": "15", "X-Robots-Tag": "noindex" } },
+  ));
+
   const redirectToLogin = () => {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
     url.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
-    return NextResponse.redirect(url);
+    return withSessionCookies(NextResponse.redirect(url));
   };
 
   if (!isSupabaseConfigured()) return redirectToLogin();
 
   const supabase = createServerClient(supabaseUrl, supabasePublishableKey, {
+    global: { fetch: authFetch },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -40,31 +58,33 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  const { data: userData } = await supabase.auth.getUser();
+  const { data: userData, error: authError } = await supabase.auth.getUser();
+  if (isAuthUnavailable(authError)) return unavailable();
   if (!userData.user) return redirectToLogin();
 
-  const { data: profile } = await supabase.from("profiles").select("role,is_active").eq("id", userData.user.id).single();
+  const { data: profile, error: profileError } = await supabase.from("profiles").select("role,is_active").eq("id", userData.user.id).maybeSingle();
+  if (profileError) return unavailable();
   if (!profile?.is_active || !isUserRole(profile.role)) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return redirectToLogin();
   }
   if (pathname.startsWith("/admin") && (!isStaffRole(profile.role) || !canAccessAdminPath(profile.role, pathname))) {
     const url = request.nextUrl.clone();
     url.pathname = isStaffRole(profile.role) ? defaultAdminPath(profile.role) : "/account";
     url.search = "";
-    return NextResponse.redirect(url);
+    return withSessionCookies(NextResponse.redirect(url));
   }
   if (pathname.startsWith("/account") && isStaffRole(profile.role)) {
     const url = request.nextUrl.clone();
     url.pathname = defaultAdminPath(profile.role);
     url.search = "";
-    return NextResponse.redirect(url);
+    return withSessionCookies(NextResponse.redirect(url));
   }
   if (pathname.startsWith("/checkout") && isStaffRole(profile.role)) {
     const url = request.nextUrl.clone();
     url.pathname = defaultAdminPath(profile.role);
     url.search = "";
-    return NextResponse.redirect(url);
+    return withSessionCookies(NextResponse.redirect(url));
   }
 
   return response;

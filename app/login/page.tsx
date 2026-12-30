@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/LoginForm";
-import { defaultAdminPath, isStaffRole } from "@/lib/auth/permissions";
+import { defaultAdminPath, isStaffRole, isUserRole } from "@/lib/auth/permissions";
 import { getProfile } from "@/lib/supabase/server";
 import { LocalizedText } from "@/components/LocalizedText";
 import { privatePageMetadata } from "@/lib/seo";
@@ -9,6 +9,7 @@ import { privatePageMetadata } from "@/lib/seo";
 export const metadata = { ...privatePageMetadata, title: "შესვლა" };
 
 const errorMessages: Record<string, { ka: string; en: string }> = {
+  unavailable: { ka: "შესვლის სერვისი დროებით მიუწვდომელია. ცოტა ხანში ისევ სცადე.", en: "Sign-in is temporarily unavailable. Please try again shortly." },
   google: { ka: "Google-ით შესვლა ვერ დაიწყო. სცადე ხელახლა.", en: "Google sign-in could not start. Please try again." },
   oauth: { ka: "Google ავტორიზაცია ვერ დასრულდა. სცადე ხელახლა.", en: "Google authorization could not be completed. Please try again." },
   confirmation: { ka: "ელფოსტის დადასტურების ბმული ვერ დამუშავდა. სცადე ანგარიშში შესვლა ან მოითხოვე ახალი ბმული.", en: "The email confirmation link could not be processed. Try signing in or request a new link." },
@@ -19,7 +20,7 @@ const errorMessages: Record<string, { ka: string; en: string }> = {
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const params = await searchParams;
   const profile = await getProfile();
-  if (profile) redirect(isStaffRole(profile.role) ? defaultAdminPath(profile.role) : params.next === "/checkout" ? "/checkout" : "/account");
+  if (profile?.is_active && isUserRole(profile.role)) redirect(isStaffRole(profile.role) ? defaultAdminPath(profile.role) : params.next === "/checkout" ? "/checkout" : "/account");
   return (
     <section className="mx-auto grid min-h-[70vh] max-w-5xl place-items-center px-4 py-10 sm:px-6 lg:px-8">
       <div className="w-full max-w-md">

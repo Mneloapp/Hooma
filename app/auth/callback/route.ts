@@ -1,3 +1,4 @@
+import { isAuthUnavailable } from "@/lib/auth/availability";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { defaultAdminPath, isStaffRole, isUserRole } from "@/lib/auth/permissions";
@@ -14,19 +15,27 @@ export async function GET(request: Request) {
   const requestedNext = safeNextPath(requestUrl.searchParams.get("next"));
   const failureCode = requestUrl.searchParams.get("flow") === "email" ? "confirmation" : "oauth";
   const origin = trustedSiteOrigin();
-  const supabase = await createClient();
+  const supabase = await createClient({ interactiveAuth: true });
+  const unavailable = () => {
+    const retry = new URL("/login?error=unavailable", origin);
+    retry.searchParams.set("next", requestedNext);
+    return NextResponse.redirect(retry);
+  };
 
   if (!code || !supabase) return NextResponse.redirect(new URL(`/login?error=${failureCode}`, origin));
 
   const { error } = await supabase.auth.exchangeCodeForSession(code);
+  if (isAuthUnavailable(error)) return unavailable();
   if (error) return NextResponse.redirect(new URL(`/login?error=${failureCode}`, origin));
 
-  const { data: userData } = await supabase.auth.getUser();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (isAuthUnavailable(userError)) return unavailable();
   if (!userData.user) return NextResponse.redirect(new URL(`/login?error=${failureCode}`, origin));
 
-  const { data: profile } = await (supabase as any).from("profiles").select("role,is_active").eq("id", userData.user.id).single();
+  const { data: profile, error: profileError } = await (supabase as any).from("profiles").select("role,is_active").eq("id", userData.user.id).maybeSingle();
+  if (profileError) return unavailable();
   if (!profile?.is_active || !isUserRole(profile.role)) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return NextResponse.redirect(new URL("/login?error=disabled", origin));
   }
 

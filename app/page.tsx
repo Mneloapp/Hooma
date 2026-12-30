@@ -73,6 +73,7 @@ export default async function Home() {
   return <>
     <JsonLd data={storeJsonLd} />
     <HomeStorefrontClient
+      catalogUnavailable={homeCards.unavailable}
       categoryProducts={categoryProducts}
       dailyDealProducts={dailyDealProducts}
       dailyDealDiscountPercent={dailyDeals.discountPercent}

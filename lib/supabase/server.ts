@@ -1,3 +1,4 @@
+import { authFetch } from "@/lib/auth/availability";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { cache } from "react";
@@ -6,11 +7,12 @@ import type { Database, Profile } from "./types";
 import { hasPermission, isStaffRole, type Permission } from "@/lib/auth/permissions";
 import type { UserRole } from "./types";
 
-export async function createClient() {
+export async function createClient(options?: { interactiveAuth: boolean }) {
   if (!isSupabaseConfigured()) return null;
   const cookieStore = await cookies();
 
   return createServerClient<Database>(supabaseUrl, supabasePublishableKey, {
+    ...(options?.interactiveAuth ? { global: { fetch: authFetch } } : {}),
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -34,7 +36,7 @@ export async function getSessionUser() {
 }
 
 export const getProfile = cache(async (): Promise<Profile | null> => {
-  const supabase = await createClient();
+  const supabase = await createClient({ interactiveAuth: true });
   if (!supabase) return null;
   const { data: userData } = await supabase.auth.getUser();
   const user = userData.user;

@@ -1,5 +1,6 @@
 "use server";
 
+import { loginFailureMessage } from "@/lib/auth/availability";
 import { isApprovedSource } from "@/lib/storefront-source";
 import { preparationDate } from "@/lib/preparation-date";
 import { revalidatePath } from "next/cache";
@@ -192,18 +193,18 @@ export async function recoverCatalogPaymentSessionAction(
 
 export async function loginAction(_state: AuthState, formData: FormData): Promise<AuthState> {
   const georgian = isGeorgian(getString(formData, "language"));
-  const supabase = await createClient();
+  const supabase = await createClient({ interactiveAuth: true });
   if (!supabase) return { message: georgian ? "Supabase ჯერ არ არის დაკავშირებული." : "Supabase is not configured yet." };
 
   const email = getString(formData, "email");
   const password = getString(formData, "password");
   const requestedNext = getString(formData, "next");
   const next = safeNextPath(requestedNext);
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-
-  if (error) return { message: georgian ? "ელფოსტა ან პაროლი არასწორია." : "The email or password is incorrect." };
-  const { data } = await supabase.auth.getUser();
-  if (data.user) await (supabase as any).from("profiles").update({ last_login_at: new Date().toISOString() }).eq("id", data.user.id);
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) return { message: loginFailureMessage(error, georgian) };
+  if (!data.user || !data.session) return { message: loginFailureMessage({ status: 503 }, georgian) };
+  await (supabase as any).from("profiles").update({ last_login_at: new Date().toISOString() })
+    .eq("id", data.user.id).abortSignal(AbortSignal.timeout(1500));
   revalidatePath("/", "layout");
   redirect(next);
 }
